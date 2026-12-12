@@ -1,4 +1,4 @@
-// SFL Library Manager – Frontend (Vanilla JS, Tauri v2 mit withGlobalTauri)
+// XMT SFL Library Manager – Frontend (Vanilla JS, Tauri v2 mit withGlobalTauri)
 const { invoke } = window.__TAURI__.core;
 const dialog = window.__TAURI__.dialog;
 
@@ -194,8 +194,10 @@ const ORIGIN_LABEL = {
   qlc: "QLC+ Library",
   ofl: "Open Fixture Library",
   ma2: "grandMA2-Import",
+  avo: "Avolites-Import",
+  share: "GDTF Share",
 };
-const ORIGIN_BADGE = { gdtf: ["gdtf", "GDTF"], custom: ["custom", "EIGEN"], qlc: ["lib", "QLC+"], ofl: ["lib", "OFL"], ma2: ["ma2", "MA2"] };
+const ORIGIN_BADGE = { gdtf: ["gdtf", "GDTF"], share: ["gdtf", "GDTF SHARE"], custom: ["custom", "EIGEN"], qlc: ["lib", "QLC+"], ofl: ["lib", "OFL"], ma2: ["ma2", "MA2"], avo: ["lib", "AVO"] };
 function modeTabsHtml(fx, active) {
   return `<div class="mode-tabs">${fx.modes.map((m, i) => `<button data-mi="${i}" class="${i === active ? "active" : ""}">${esc(m.name)}<small>${m.channels.length}ch${m.personality ? " · P" + m.personality : ""}</small></button>`).join("")}</div>`;
 }
@@ -323,25 +325,114 @@ async function applyImport(reports) {
 $("importClose").onclick = () => $("importReport").close();
 
 // ---------- Fixture Finder ----------
-const finder = { hits: [], selected: new Set(), active: null, activeMode: 0, timer: null, seq: 0 };
-const SOURCE_LABEL = { qlc: "QLC+", ofl: "OFL" };
+const finder = { hits: [], selected: new Set(), active: null, activeMode: 0, timer: null, seq: 0, info: null, preview: null };
+const SOURCE_LABEL = { qlc: "QLC+", ofl: "OFL", share: "GDTF Share", avo: "Avolites" };
 
 async function openFinder() {
   $("finder").showModal();
   switchFinderTab("search");
-  if (!finder.info) {
-    try {
-      finder.info = await invoke("catalog_info");
-      $("finderSources").innerHTML = "Quellen: " + finder.info.sources
-        .map((s) => `${esc(s.name)} (${s.count} Fixtures, ${esc(s.license)}, Stand ${esc(s.date)})`).join(" · ");
-    } catch (e) {
-      $("finderSources").textContent = "";
-    }
-  }
+  await refreshFinderInfo();
   $("finderQuery").focus();
   $("finderQuery").select();
   runFinderSearch();
+  // Gespeicherte GDTF-Share-Zugangsdaten automatisch verwenden
+  if (finder.info && !finder.info.share.logged_in && finder.info.share.stored) {
+    setShareBusy("Anmelden bei GDTF Share …");
+    try {
+      await invoke("share_login_stored");
+    } catch (e) {
+      shareError(e);
+    }
+    await refreshFinderInfo();
+    runFinderSearch();
+  }
 }
+async function refreshFinderInfo() {
+  try {
+    finder.info = await invoke("finder_info");
+  } catch (e) {
+    return;
+  }
+  const i = finder.info;
+  $("finderSources").innerHTML = "Eingebaut: " + i.catalog.sources
+    .map((s) => `${esc(s.name)} (${s.count}, ${esc(s.license)}, Stand ${esc(s.date)})`).join(" · ");
+  renderSourceBar();
+}
+function setShareBusy(text) {
+  $("srcShare").innerHTML = `<span class="spin"></span> ${esc(text)}`;
+}
+function shareError(e) {
+  dialog.message(String(e), { title: "GDTF Share", kind: "error" });
+}
+function renderSourceBar() {
+  const i = finder.info;
+  if (!i) return;
+  const sh = i.share;
+  $("srcShare").innerHTML = sh.logged_in
+    ? `<b>GDTF Share</b> angemeldet als ${esc(sh.user ?? "")} · ${sh.entries} Revisionen
+       <button class="small" id="shareRefresh">Aktualisieren</button>
+       <button class="small" id="shareLogout">Abmelden</button>`
+    : `<b>GDTF Share</b> nicht angemeldet <button class="small accent" id="shareLoginBtn">Anmelden</button>`;
+  $("srcAvo").innerHTML = i.avo
+    ? `<b>Avolites</b> ${i.avo.count} Fixtures <span class="muted" title="${esc(i.avo.folder)}">(eingelesen ${esc(i.avo.created)})</span>
+       <button class="small" id="avoPick">Neu einlesen</button>
+       <button class="small" id="avoClear">Entfernen</button>`
+    : `<b>Avolites</b> keine Library <button class="small" id="avoPick">Library-Ordner wählen</button>`;
+  $("shareLoginBtn") && ($("shareLoginBtn").onclick = () => $("shareLogin").showModal());
+  $("shareRefresh") && ($("shareRefresh").onclick = async () => {
+    setShareBusy("Lade Liste …");
+    try { await invoke("share_refresh"); } catch (e) { shareError(e); }
+    await refreshFinderInfo();
+    runFinderSearch();
+  });
+  $("shareLogout") && ($("shareLogout").onclick = async () => {
+    const forget = i.share.stored && (await dialog.ask("Gespeicherte Zugangsdaten auch aus dem Schlüsselbund löschen?", { title: "GDTF Share abmelden", kind: "info" }));
+    await invoke("share_logout", { forget: !!forget });
+    await refreshFinderInfo();
+    runFinderSearch();
+  });
+  $("avoPick").onclick = async () => {
+    const folder = await dialog.open({ directory: true, multiple: false, title: "Ordner mit der entpackten Titan Fixture Library wählen" });
+    if (!folder) return;
+    $("srcAvo").innerHTML = `<span class="spin"></span> Lese Avolites-Library ein … (bei rund 20 000 Dateien kann das eine Weile dauern)`;
+    try {
+      const r = await invoke("avo_set_folder", { path: folder });
+      if (r.errors) dialog.message(`${r.count} Fixtures eingelesen, ${r.errors} Dateien konnten nicht gelesen werden.`, { title: "Avolites", kind: "info" });
+    } catch (e) {
+      dialog.message(String(e), { title: "Avolites", kind: "error" });
+    }
+    await refreshFinderInfo();
+    runFinderSearch();
+  };
+  $("avoClear") && ($("avoClear").onclick = async () => {
+    await invoke("avo_clear");
+    await refreshFinderInfo();
+    runFinderSearch();
+  });
+}
+$("shareLoginForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const user = $("shareUser").value.trim();
+  const password = $("sharePass").value;
+  if (!user || !password) return;
+  $("shareLoginMsg").textContent = "";
+  $("shareLoginGo").disabled = true;
+  $("shareLoginGo").textContent = "Anmelden …";
+  try {
+    await invoke("share_login", { user, password, remember: $("shareRemember").checked });
+    $("sharePass").value = "";
+    $("shareLogin").close();
+    await refreshFinderInfo();
+    runFinderSearch();
+  } catch (e) {
+    $("shareLoginMsg").textContent = String(e);
+  } finally {
+    $("shareLoginGo").disabled = false;
+    $("shareLoginGo").textContent = "Anmelden";
+  }
+});
+$("shareLoginCancel").onclick = () => $("shareLogin").close();
+
 function switchFinderTab(tab) {
   document.querySelectorAll("#finder .tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   $("finderSearchTab").hidden = tab !== "search";
@@ -360,35 +451,42 @@ async function runFinderSearch() {
   const source = $("finderSource").value || null;
   if (q.length < 2) {
     finder.hits = [];
-    $("finderResults").innerHTML = `<div class="empty">Mindestens 2 Zeichen eingeben, z.B. „MAC 250“ oder „Eurolite LED Bar“.</div>`;
+    $("finderResults").innerHTML = `<div class="empty">Mindestens 2 Zeichen eingeben, z.B. „MAC 250“ oder „Robin 600“.</div>`;
     updateFinderCount();
     return;
   }
   const seq = ++finder.seq;
-  const hits = await invoke("catalog_search", { query: q, source });
+  const hits = await invoke("finder_search", { query: q, source });
   if (seq !== finder.seq) return;
   finder.hits = hits;
   renderFinderResults();
 }
 function renderFinderResults() {
   if (finder.hits.length === 0) {
-    $("finderResults").innerHTML = `<div class="empty">Keine Treffer in den offenen Libraries.<br>Tipp: Fixture als GDTF von gdtf-share.com laden oder unter „Datei importieren“ ein grandMA2-XML einlesen.</div>`;
+    const tips = [];
+    if (finder.info && !finder.info.share.logged_in) tips.push("bei GDTF Share anmelden");
+    if (finder.info && !finder.info.avo) tips.push("eine Avolites-Library einlesen");
+    $("finderResults").innerHTML = `<div class="empty">Keine Treffer.${tips.length ? `<br>Tipp: ${tips.join(" oder ")} – siehe oben.` : ""}</div>`;
     updateFinderCount();
     return;
   }
   $("finderResults").innerHTML = finder.hits.map((h) => {
     const modes = h.modes.map(([n, c]) => `${esc(n)} (${c})`).join(", ");
-    return `<div class="hit ${finder.active === h.id ? "active" : ""}" data-id="${h.id}">
-      <input type="checkbox" data-act="sel" ${finder.selected.has(h.id) ? "checked" : ""}>
-      <div class="hit-main" data-act="show">
+    const up = h.by_manufacturer == null ? "" : h.by_manufacturer
+      ? `<span class="badge rdm" title="Vom Hersteller auf GDTF Share hochgeladen">HERSTELLER</span>`
+      : `<span class="badge custom" title="Von einem User auf GDTF Share hochgeladen">USER</span>`;
+    return `<div class="hit ${finder.active === h.key ? "active" : ""}" data-key="${esc(h.key)}">
+      <input type="checkbox" data-act="sel" ${finder.selected.has(h.key) ? "checked" : ""}>
+      <div class="hit-main">
         <div class="hit-title"><b>${esc(h.manufacturer)}</b> ${esc(h.name)}
-          <span class="badge lib">${SOURCE_LABEL[h.source] ?? h.source}</span>
+          <span class="badge lib">${SOURCE_LABEL[h.source] ?? h.source}</span>${up}
           ${h.in_base ? `<span class="badge override" title="Ein Fixture mit diesem Namen ist bereits in der Swisson-Basis">IN BASIS</span>` : ""}
           ${h.in_project ? `<span class="badge custom">IM PROJEKT</span>` : ""}</div>
+        ${h.info ? `<div class="hit-modes">${esc(h.info)}</div>` : ""}
         <div class="hit-modes">${h.modes.length} ${h.modes.length === 1 ? "Mode" : "Modes"}: ${modes}</div>
       </div>
     </div>`;
-  }).join("") + (finder.hits.length >= 300 ? `<div class="empty">Mehr als 300 Treffer – Suche verfeinern.</div>` : "");
+  }).join("") + (finder.hits.length >= 400 ? `<div class="empty">Mehr als 400 Treffer – Suche verfeinern.</div>` : "");
   updateFinderCount();
 }
 function updateFinderCount() {
@@ -402,30 +500,43 @@ $("finderSource").addEventListener("change", runFinderSearch);
 $("finderResults").addEventListener("click", async (ev) => {
   const row = ev.target.closest(".hit");
   if (!row) return;
-  const id = +row.dataset.id;
+  const key = row.dataset.key;
   if (ev.target.dataset.act === "sel") {
-    ev.target.checked ? finder.selected.add(id) : finder.selected.delete(id);
+    ev.target.checked ? finder.selected.add(key) : finder.selected.delete(key);
     updateFinderCount();
     return;
   }
-  finder.active = id;
+  finder.active = key;
   finder.activeMode = 0;
-  document.querySelectorAll("#finderResults .hit").forEach((x) => x.classList.toggle("active", +x.dataset.id === id));
+  finder.preview = null;
+  document.querySelectorAll("#finderResults .hit").forEach((x) => x.classList.toggle("active", x.dataset.key === key));
   showFinderPreview();
 });
 $("finderResults").addEventListener("dblclick", (ev) => {
   const row = ev.target.closest(".hit");
   if (!row) return;
-  finder.selected.add(+row.dataset.id);
+  finder.selected.add(row.dataset.key);
   importFinderSelection();
 });
 async function showFinderPreview() {
-  const e = await invoke("catalog_fixture", { id: finder.active });
-  const fx = e.fixture;
+  const key = finder.active;
+  if (!finder.preview) {
+    $("finderPreview").innerHTML = `<div class="empty"><span class="spin"></span> ${key.startsWith("share:") ? "Lade GDTF von GDTF Share …" : "Lade Vorschau …"}</div>`;
+    try {
+      const p = await invoke("finder_preview", { key });
+      if (finder.active !== key) return;
+      finder.preview = p;
+    } catch (e) {
+      if (finder.active === key) $("finderPreview").innerHTML = `<div class="empty warn">${esc(e)}</div>`;
+      return;
+    }
+  }
+  const { manufacturer, fixture: fx, warnings } = finder.preview;
   const mode = fx.modes[finder.activeMode];
   $("finderPreview").innerHTML = `
     <div class="detail-head"><div><h1>${esc(fx.name)}</h1>
-      <div class="sub">${esc(e.manufacturer)} · ${ORIGIN_LABEL[fx.origin]}${fx.rdm_model ? ` <span class="badge rdm">RDM ${fx.rdm_manufacturer.toString(16).toUpperCase().padStart(4, "0")}:${fx.rdm_model.toString(16).toUpperCase().padStart(4, "0")}</span>` : ""}</div></div></div>
+      <div class="sub">${esc(manufacturer)} · ${ORIGIN_LABEL[fx.origin] ?? fx.origin}${fx.rdm_model ? ` <span class="badge rdm">RDM ${fx.rdm_manufacturer.toString(16).toUpperCase().padStart(4, "0")}:${fx.rdm_model.toString(16).toUpperCase().padStart(4, "0")}</span>` : ""}</div></div></div>
+    ${warnings.length ? `<ul class="warnlist">${warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}
     ${modeTabsHtml(fx, finder.activeMode)}
     ${channelTableHtml(mode)}`;
   $("finderPreview").querySelectorAll(".mode-tabs button").forEach((b) => (b.onclick = () => {
@@ -436,7 +547,14 @@ async function showFinderPreview() {
 }
 async function importFinderSelection() {
   if (finder.selected.size === 0) return;
-  const reports = await invoke("catalog_import", { ids: [...finder.selected] });
+  $("finderImport").disabled = true;
+  $("finderImport").textContent = "Importiere …";
+  let reports;
+  try {
+    reports = await invoke("finder_import", { keys: [...finder.selected] });
+  } finally {
+    updateFinderCount();
+  }
   finder.selected.clear();
   $("finder").close();
   await applyImport(reports);
@@ -457,6 +575,7 @@ const FILE_FILTERS = {
   ma2: [{ name: "grandMA2 XML", extensions: ["xml", "XML"] }],
   qlc: [{ name: "QLC+ Fixture", extensions: ["qxf", "QXF", "xml"] }],
   ofl: [{ name: "Open Fixture Library JSON", extensions: ["json"] }],
+  avo: [{ name: "Avolites Personality", extensions: ["d4", "D4"] }],
 };
 document.querySelectorAll("#finderFileTab [data-format]").forEach((b) => (b.onclick = async () => {
   const paths = await dialog.open({ multiple: true, filters: FILE_FILTERS[b.dataset.format] });
@@ -465,7 +584,7 @@ document.querySelectorAll("#finderFileTab [data-format]").forEach((b) => (b.oncl
 // Dateien auf das Fenster ziehen
 try {
   window.__TAURI__.event.listen("tauri://drag-drop", (ev) => {
-    const paths = (ev.payload?.paths ?? []).filter((p) => /\.(gdtf|xml|qxf|json)$/i.test(p));
+    const paths = (ev.payload?.paths ?? []).filter((p) => /\.(gdtf|xml|qxf|json|d4)$/i.test(p));
     if (paths.length) importPaths(paths);
   });
 } catch (e) {

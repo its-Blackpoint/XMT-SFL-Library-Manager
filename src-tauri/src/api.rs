@@ -99,6 +99,10 @@ pub fn import_files(ws: &mut Workspace, paths: &[String]) -> Vec<ImportReport> {
                         .unwrap_or_else(|| "Unknown".into());
                     crate::convert::ofl::import_json(&t, &mfr, 0).map(|c| (c.manufacturer, c.fixture, c.warnings))
                 }
+                "d4" => {
+                    let t = String::from_utf8_lossy(&data);
+                    crate::convert::avo::import_xml(&t).map(|c| (c.manufacturer, c.fixture, c.warnings))
+                }
                 "xmlp" => Err("Komprimierte MA-Library-Dateien (.xmlp) werden nicht unterstützt – Fixture in grandMA2/onPC als XML exportieren".into()),
                 _ => Err(format!("Unbekanntes Dateiformat .{ext}")),
             }
@@ -122,7 +126,7 @@ pub fn import_files(ws: &mut Workspace, paths: &[String]) -> Vec<ImportReport> {
 
 /// Fügt ein importiertes Fixture ein. grandMA2-Importe mit gleichem Namen werden zu einem
 /// Fixture mit mehreren Modes zusammengeführt (eine MA2-Datei = ein Mode).
-fn add_import(ws: &mut Workspace, file: String, src_mfr: String, mut fixture: Fixture, messages: Vec<String>) -> ImportReport {
+pub fn add_import(ws: &mut Workspace, file: String, src_mfr: String, mut fixture: Fixture, messages: Vec<String>) -> ImportReport {
     let mfr = ws.match_manufacturer(&src_mfr);
     let mut replaced = ws.find(&mfr, &fixture.name).is_some();
     if fixture.origin == Origin::Ma2 {
@@ -263,7 +267,7 @@ pub fn load_project(ws: &mut Workspace, path: &str) -> Result<ProjectLoad, Strin
     let txt = std::fs::read_to_string(path).map_err(|e| format!("Datei nicht lesbar: {e}"))?;
     let p: Project = serde_json::from_str(&txt).map_err(|e| format!("Keine gültige Projektdatei: {e}"))?;
     if p.format != PROJECT_FORMAT {
-        return Err("Keine Projektdatei des SFL Library Managers".into());
+        return Err("Keine Projektdatei des XMT SFL Library Managers".into());
     }
     ws.extras = p.extras.clone();
     let mut base_loaded = false;

@@ -1,6 +1,6 @@
 [package]
 name = "sfl-library-manager"
-version = "0.3.0"
+version = "0.4.0"
 description = "Library Manager für Swisson XMT-500 Fixture-Libraries (LIBRARY.SFL)"
 authors = ["Sergio"]
 edition = "2021"
@@ -21,6 +21,8 @@ crc32fast = "1"
 roxmltree = "0.20"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 flate2 = "1"
+ureq = { version = "2", features = ["json"] }
+keyring = { version = "3", features = ["apple-native", "windows-native", "linux-native"] }
 
 [profile.release]
 opt-level = 3

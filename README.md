@@ -1,4 +1,4 @@
-# SFL Library Manager
+# XMT SFL Library Manager
 
 Library Manager für die Fixture-Library des Swisson XMT-500 (`LIBRARY.SFL`).
 Läuft auf macOS, Windows und Linux (Tauri v2: Rust-Kern + Web-Oberfläche).
@@ -10,6 +10,14 @@ Läuft auf macOS, Windows und Linux (Tauri v2: Rust-Kern + Web-Oberfläche).
 - **Fixture Finder:** Suche in rund 2400 Fixtures aus offenen Libraries (QLC+, Open Fixture Library),
   die offline in der App enthalten sind – mit Vorschau aller Modes und Channels, Mehrfachauswahl
   und Hinweis, ob das Fixture schon in der Swisson-Basis ist. Siehe `THIRD_PARTY_NOTICES.md`.
+- **GDTF Share im Fixture Finder:** Anmeldung mit eigenem GDTF-Share-Account (gratis), Suche in allen
+  Revisionen inkl. Kennzeichnung Hersteller-/User-Upload, Vorschau und Import. Zugangsdaten optional im
+  Schlüsselbund des Systems. Gemäss API-Regeln: Liste wird nach spätestens 2 h neu geladen,
+  heruntergeladene GDTF-Dateien höchstens 23 h im Speicher gehalten, „Powered by GDTF“ mit Logo.
+- **Avolites Titan Library im Fixture Finder:** Ordner mit der entpackten Titan Fixture Library
+  (personalities.avolites.com → Download, Installer mit 7-Zip entpacken) wählen; die App liest alle
+  .d4-Dateien ein (Index wird gespeichert) und macht sie durchsuchbar. Die Avolites-Daten werden nicht
+  mit der App verteilt.
 - Datei-Import im Fixture Finder (oder per Drag & Drop): GDTF (`.gdtf`), grandMA2-XML (Beta, pro Datei
   ein Mode, mehrere Dateien eines Fixtures werden zusammengeführt), QLC+ (`.qxf`), OFL (`.json`)
 - GDTF-Import (`.gdtf`), Hersteller wird automatisch einem bestehenden zugeordnet
@@ -53,7 +61,9 @@ Start eine Warnung (Rechtsklick → Öffnen), Windows SmartScreen ebenfalls.
 ## Aufbau
 - `src-tauri/src/sfl.rs` – Reader/Writer für das SWFL-Format v1
 - `src-tauri/src/gdtf.rs` – GDTF-Import
-- `src-tauri/src/convert/` – Konverter für QLC+, Open Fixture Library und grandMA2 (Attribut-Zuordnung in `classify.rs`)
+- `src-tauri/src/convert/` – Konverter für QLC+, Open Fixture Library, grandMA2 und Avolites (.d4) (Attribut-Zuordnung in `classify.rs`)
+- `src-tauri/src/gdtfshare.rs` – GDTF-Share-API-Client
+- `src-tauri/src/finder.rs` – gemeinsame Suche über alle Quellen
 - `src-tauri/src/catalog.rs` + `catalog/catalog.json.gz` – eingebauter Katalog (`examples/build_catalog.rs`)
 - `src-tauri/src/xmt.rs` – XMT-Laufwerk finden, Backup, Übertragung
 - `src-tauri/src/workspace.rs` – Basis + Extras, Zusammenstellen der Export-Library

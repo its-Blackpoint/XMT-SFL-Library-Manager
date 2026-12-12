@@ -1,7 +1,9 @@
 pub mod api;
 pub mod catalog;
 pub mod convert;
+pub mod finder;
 pub mod gdtf;
+pub mod gdtfshare;
 pub mod model;
 pub mod sfl;
 pub mod workspace;
@@ -101,11 +103,121 @@ async fn export_to_xmt(fixtures_dir: String, options: ExportOptions, app: tauri:
     api::export_to_xmt(&state.lock().unwrap(), &fixtures_dir, &options, &backup_dir)
 }
 
+// ---------- Fixture Finder (Katalog, GDTF Share, Avolites) ----------
+
+fn data_dir(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
+    app.path().app_data_dir().ok()
+}
+
+/// Führt blockierende Arbeit (Netzwerk, Dateien) ausserhalb des UI-Threads aus
+async fn blocking<T: Send + 'static>(app: tauri::AppHandle, f: impl FnOnce(&tauri::AppHandle) -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(move || f(&app)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn finder_info(app: tauri::AppHandle) -> Result<finder::FinderInfo, String> {
+    blocking(app, |a| Ok(finder::info(&a.state::<finder::Sources>()))).await
+}
+
+#[tauri::command]
+async fn share_login(user: String, password: String, remember: bool, app: tauri::AppHandle) -> Result<gdtfshare::ShareStatus, String> {
+    blocking(app, move |a| {
+        let src = a.state::<finder::Sources>();
+        let mut share = src.share.lock().unwrap();
+        share.login(user.trim(), &password)?;
+        if remember {
+            gdtfshare::save_credentials(user.trim(), &password)?;
+        }
+        share.list(true)?;
+        Ok(share.status())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn share_login_stored(app: tauri::AppHandle) -> Result<gdtfshare::ShareStatus, String> {
+    blocking(app, |a| {
+        let src = a.state::<finder::Sources>();
+        let mut share = src.share.lock().unwrap();
+        if !share.status().logged_in && share.login_stored()? {
+            share.list(true)?;
+        }
+        Ok(share.status())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn share_refresh(app: tauri::AppHandle) -> Result<gdtfshare::ShareStatus, String> {
+    blocking(app, |a| {
+        let src = a.state::<finder::Sources>();
+        let mut share = src.share.lock().unwrap();
+        share.list(true)?;
+        Ok(share.status())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn share_logout(forget: bool, app: tauri::AppHandle) -> Result<gdtfshare::ShareStatus, String> {
+    blocking(app, move |a| {
+        let src = a.state::<finder::Sources>();
+        let mut share = src.share.lock().unwrap();
+        share.logout(forget);
+        Ok(share.status())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn avo_set_folder(path: String, app: tauri::AppHandle) -> Result<finder::AvoInfo, String> {
+    blocking(app, move |a| finder::avo_set_folder(&a.state::<finder::Sources>(), &path, data_dir(a).as_deref())).await
+}
+
+#[tauri::command]
+async fn avo_clear(app: tauri::AppHandle) -> Result<(), String> {
+    blocking(app, |a| {
+        finder::avo_clear(&a.state::<finder::Sources>(), data_dir(a).as_deref());
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn finder_search(query: String, source: Option<String>, app: tauri::AppHandle) -> Result<Vec<finder::FinderHit>, String> {
+    blocking(app, move |a| {
+        let ws = a.state::<AppState>();
+        let ws = ws.lock().unwrap();
+        Ok(finder::search(&ws, &a.state::<finder::Sources>(), &query, source.as_deref()))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn finder_preview(key: String, app: tauri::AppHandle) -> Result<finder::Preview, String> {
+    blocking(app, move |a| finder::preview(&a.state::<finder::Sources>(), &key)).await
+}
+
+#[tauri::command]
+async fn finder_import(keys: Vec<String>, app: tauri::AppHandle) -> Result<Vec<ImportReport>, String> {
+    blocking(app, move |a| {
+        let ws = a.state::<AppState>();
+        let mut ws = ws.lock().unwrap();
+        Ok(finder::import(&mut ws, &a.state::<finder::Sources>(), &keys))
+    })
+    .await
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Mutex::new(Workspace::default()))
+        .setup(|app| {
+            let dir = app.path().app_data_dir().ok();
+            app.manage(finder::Sources::new(dir.as_deref()));
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             load_base,
             get_tree,
@@ -123,7 +235,17 @@ pub fn run() {
             save_project,
             load_project,
             find_xmt,
-            export_to_xmt
+            export_to_xmt,
+            finder_info,
+            share_login,
+            share_login_stored,
+            share_refresh,
+            share_logout,
+            avo_set_folder,
+            avo_clear,
+            finder_search,
+            finder_preview,
+            finder_import
         ])
         .run(tauri::generate_context!())
         .expect("Fehler beim Starten der App");

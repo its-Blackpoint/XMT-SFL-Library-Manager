@@ -43,6 +43,10 @@ pub enum Origin {
     Ofl,
     /// grandMA2-XML-Export
     Ma2,
+    /// Avolites Titan Personality (.d4)
+    Avo,
+    /// GDTF Share (online)
+    Share,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

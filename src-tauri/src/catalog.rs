@@ -66,6 +66,30 @@ pub struct Hit {
     pub in_project: bool,
 }
 
+/// Relevanz eines Treffers; None = passt nicht (alle Wörter müssen in "Hersteller Name" vorkommen)
+pub fn score(q: &str, words: &[&str], mfr: &str, name: &str) -> Option<i32> {
+    let name = name.to_lowercase();
+    let mfr = mfr.to_lowercase();
+    let hay = format!("{mfr} {name}");
+    if !words.iter().all(|w| hay.contains(w)) {
+        return None;
+    }
+    let mut score = 0;
+    if name == q {
+        score += 100;
+    }
+    if name.starts_with(q) {
+        score += 40;
+    }
+    if words.iter().all(|w| name.contains(w)) {
+        score += 20;
+    }
+    if words.iter().any(|w| mfr.starts_with(w)) {
+        score += 10;
+    }
+    Some(score)
+}
+
 /// Suche: alle Wörter müssen in "Hersteller Name" vorkommen. Sortiert nach Relevanz.
 pub fn search<'a>(query: &str, source: Option<&str>, limit: usize) -> Vec<(usize, &'a CatalogEntry)>
 where

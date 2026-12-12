@@ -2,14 +2,14 @@
 //! mit derselben Logik wie die Tauri-App. Für UI-Tests im Browser (mit gemocktem window.__TAURI__).
 //! Start: cargo run --example devserver -- 8765
 use serde_json::{json, Value};
-use sfl_library_manager_lib::{api, workspace::Workspace};
+use sfl_library_manager_lib::{api, finder, gdtfshare, workspace::Workspace};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 
 fn s(v: &Value, k: &str) -> String {
     v.get(k).and_then(|x| x.as_str()).unwrap_or_default().to_string()
 }
-fn dispatch(ws: &mut Workspace, cmd: &str, a: Value) -> Result<Value, String> {
+fn dispatch(ws: &mut Workspace, src: &finder::Sources, cmd: &str, a: Value) -> Result<Value, String> {
     let to = |r: Result<Value, serde_json::Error>| r.map_err(|e| e.to_string());
     match cmd {
         "load_base" => to(serde_json::to_value(api::load_base(ws, &s(&a, "path"))?)),
@@ -57,6 +57,38 @@ fn dispatch(ws: &mut Workspace, cmd: &str, a: Value) -> Result<Value, String> {
             let bd = std::env::temp_dir().join("sfl-devserver-backups");
             to(serde_json::to_value(api::export_to_xmt(ws, &s(&a, "fixturesDir"), &o, &bd)?))
         }
+        "finder_info" => to(serde_json::to_value(finder::info(src))),
+        "share_login" => {
+            let mut sh = src.share.lock().unwrap();
+            sh.login(&s(&a, "user"), &s(&a, "password"))?;
+            sh.list(true)?;
+            to(serde_json::to_value(sh.status()))
+        }
+        "share_login_stored" => to(serde_json::to_value(src.share.lock().unwrap().status())),
+        "share_refresh" => {
+            let mut sh = src.share.lock().unwrap();
+            sh.list(true)?;
+            to(serde_json::to_value(sh.status()))
+        }
+        "share_logout" => {
+            let mut sh = src.share.lock().unwrap();
+            sh.logout(false);
+            to(serde_json::to_value(sh.status()))
+        }
+        "avo_set_folder" => to(serde_json::to_value(finder::avo_set_folder(src, &s(&a, "path"), None)?)),
+        "avo_clear" => {
+            finder::avo_clear(src, None);
+            Ok(Value::Null)
+        }
+        "finder_search" => {
+            let so = a.get("source").and_then(|v| v.as_str()).map(|x| x.to_string());
+            to(serde_json::to_value(finder::search(ws, src, &s(&a, "query"), so.as_deref())))
+        }
+        "finder_preview" => to(serde_json::to_value(finder::preview(src, &s(&a, "key"))?)),
+        "finder_import" => {
+            let keys: Vec<String> = serde_json::from_value(a["keys"].clone()).map_err(|e| e.to_string())?;
+            to(serde_json::to_value(finder::import(ws, src, &keys)))
+        }
         _ => Err(format!("unbekanntes Command {cmd}")),
     }
 }
@@ -66,6 +98,8 @@ fn main() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../src");
     let listener = TcpListener::bind(format!("127.0.0.1:{port}")).unwrap();
     let mut ws = Workspace::default();
+    let src = finder::Sources::new(None);
+    let _ = gdtfshare::load_credentials;
     println!("http://127.0.0.1:{port}");
     for stream in listener.incoming() {
         let mut stream = stream.unwrap();
@@ -86,7 +120,7 @@ fn main() {
         rd.read_exact(&mut body).unwrap();
         let (status, ctype, out): (&str, &str, Vec<u8>) = if method == "POST" && path.starts_with("/invoke/") {
             let args: Value = serde_json::from_slice(&body).unwrap_or(json!({}));
-            match dispatch(&mut ws, &path[8..], args) {
+            match dispatch(&mut ws, &src, &path[8..], args) {
                 Ok(v) => ("200 OK", "application/json", serde_json::to_vec(&json!({"ok": v})).unwrap()),
                 Err(e) => ("200 OK", "application/json", serde_json::to_vec(&json!({"err": e})).unwrap()),
             }

@@ -1,4 +1,4 @@
-# Baut den SFL Library Manager für macOS (Apple Silicon + Intel), Windows und Linux
+# Baut den XMT SFL Library Manager für macOS (Apple Silicon + Intel), Windows und Linux
 # und legt die Installer als Entwurf in einem GitHub Release ab.
 # Auslösen: Actions → "Release" → "Run workflow", oder Push auf den Branch "release".
 name: Release
@@ -55,7 +55,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: v__VERSION__
-          releaseName: SFL Library Manager v__VERSION__
+          releaseName: XMT SFL Library Manager v__VERSION__
           releaseBody: Installer im Bereich "Assets".
           releaseDraft: true
           prerelease: false
