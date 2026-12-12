@@ -57,7 +57,7 @@ pub struct Tree {
     pub manufacturers: Vec<TreeManufacturer>,
 }
 
-fn norm_mfr(s: &str) -> String {
+pub fn norm_mfr(s: &str) -> String {
     let lower = s.to_lowercase();
     let mut words: Vec<String> = lower
         .split(|c: char| !c.is_alphanumeric())

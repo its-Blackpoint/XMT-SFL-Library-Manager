@@ -55,3 +55,43 @@ fn header_counts() {
     assert_eq!(v & 0xffff, 4);
     assert_eq!(v >> 16, 2133);
 }
+
+/// Konvertiert alle QLC+- und OFL-Fixtures und zählt Erfolge (QLC_DIR, OFL_DIR)
+#[test]
+fn convert_open_libraries() {
+    use sfl_library_manager_lib::convert::{ofl, qlc};
+    if let Ok(dir) = std::env::var("QLC_DIR") {
+        let (mut ok, mut err) = (0, 0);
+        for m in std::fs::read_dir(&dir).unwrap().flatten() {
+            if !m.path().is_dir() { continue; }
+            for f in std::fs::read_dir(m.path()).unwrap().flatten() {
+                let txt = std::fs::read_to_string(f.path()).unwrap();
+                match qlc::import_xml(&txt) {
+                    Ok(_) => ok += 1,
+                    Err(e) => { err += 1; if err < 5 { println!("QLC {:?}: {e}", f.path()); } }
+                }
+            }
+        }
+        println!("QLC+: {ok} ok, {err} Fehler");
+        assert!(ok > 1500);
+    }
+    if let Ok(dir) = std::env::var("OFL_DIR") {
+        let mfrs: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(format!("{dir}/manufacturers.json")).unwrap()).unwrap();
+        let (mut ok, mut err) = (0, 0);
+        for m in std::fs::read_dir(&dir).unwrap().flatten() {
+            if !m.path().is_dir() { continue; }
+            let key = m.file_name().to_string_lossy().to_string();
+            let mname = mfrs[&key]["name"].as_str().unwrap_or(&key).to_string();
+            for f in std::fs::read_dir(m.path()).unwrap().flatten() {
+                let txt = std::fs::read_to_string(f.path()).unwrap();
+                if txt.contains("\"$schema\"") && txt.contains("fixture-redirect") { continue; }
+                match ofl::import_json(&txt, &mname, 0) {
+                    Ok(_) => ok += 1,
+                    Err(e) => { err += 1; if err < 8 { println!("OFL {:?}: {e}", f.path()); } }
+                }
+            }
+        }
+        println!("OFL: {ok} ok, {err} Fehler");
+        assert!(ok > 500);
+    }
+}

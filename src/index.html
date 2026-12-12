@@ -14,7 +14,7 @@
       <button id="btnSaveProject">Projekt speichern</button>
     </div>
     <div class="group">
-      <button id="btnImport">GDTF importieren</button>
+      <button id="btnImport">Fixture Finder</button>
       <button id="btnNewFixture">Neues Fixture</button>
     </div>
     <div class="spacer"></div>
@@ -104,6 +104,50 @@
         <button type="submit" class="accent" id="builderSave">Speichern</button>
       </footer>
     </form>
+  </dialog>
+
+  <!-- Fixture Finder -->
+  <dialog id="finder">
+    <div class="finder">
+      <header>
+        <h2>Fixture Finder</h2>
+        <div class="tabs">
+          <button data-tab="search" class="active">Offene Libraries</button>
+          <button data-tab="file">Datei importieren</button>
+        </div>
+        <span class="spacer"></span>
+        <button type="button" class="icon" id="finderClose" title="Schliessen">✕</button>
+      </header>
+      <div id="finderSearchTab" class="finder-body">
+        <div class="finder-list">
+          <div class="finder-search">
+            <input id="finderQuery" type="search" placeholder="Hersteller und/oder Modell, z.B. „MAC 250“" autocomplete="off" />
+            <select id="finderSource">
+              <option value="">Alle Quellen</option>
+              <option value="qlc">QLC+</option>
+              <option value="ofl">Open Fixture Library</option>
+            </select>
+          </div>
+          <div id="finderResults" class="finder-results"></div>
+        </div>
+        <div id="finderPreview" class="finder-preview"><div class="empty">Treffer anklicken für die Vorschau.<br>Doppelklick importiert direkt.</div></div>
+      </div>
+      <div id="finderFileTab" class="finder-files" hidden>
+        <div class="file-cards">
+          <button data-format="gdtf"><b>GDTF</b><small>.gdtf von gdtf-share.com oder vom Hersteller</small></button>
+          <button data-format="ma2"><b>grandMA2 XML</b> <span class="badge ma2">BETA</span><small>Fixture-Type aus grandMA2 / onPC als XML exportiert. Pro Datei ein Mode – mehrere Dateien desselben Fixtures werden zusammengeführt.</small></button>
+          <button data-format="qlc"><b>QLC+</b><small>.qxf aus dem QLC+ Fixture Editor</small></button>
+          <button data-format="ofl"><b>Open Fixture Library</b><small>.json aus dem OFL-Repository</small></button>
+        </div>
+        <p class="hint">Dateien können auch direkt auf das Fenster gezogen werden.</p>
+      </div>
+      <footer>
+        <small id="finderSources" class="sources"></small>
+        <span class="spacer"></span>
+        <span id="finderCount"></span>
+        <button id="finderImport" class="accent" disabled>Importieren</button>
+      </footer>
+    </div>
   </dialog>
 
   <!-- Import-Bericht -->

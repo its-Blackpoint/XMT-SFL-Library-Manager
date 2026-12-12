@@ -66,20 +66,45 @@ pub fn get_fixture(ws: &Workspace, manufacturer: &str, name: &str) -> Result<Fix
     ws.find(manufacturer, name).cloned().ok_or_else(|| format!("Fixture {manufacturer} / {name} nicht gefunden"))
 }
 
-pub fn import_gdtf(ws: &mut Workspace, paths: &[String]) -> Vec<ImportReport> {
+/// Datei-Import: GDTF (.gdtf), QLC+ (.qxf/.xml), grandMA2 (.xml), Open Fixture Library (.json)
+pub fn import_files(ws: &mut Workspace, paths: &[String]) -> Vec<ImportReport> {
     let mut out = Vec::new();
     for p in paths {
-        let file = std::path::Path::new(p).file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or(p.clone());
-        let res = std::fs::read(p).map_err(|e| e.to_string()).and_then(|d| gdtf::import_bytes(&d));
-        match res {
-            Ok(imp) => {
-                let mfr = ws.match_manufacturer(&imp.manufacturer);
-                let replaced = ws.find(&mfr, &imp.fixture.name).is_some();
-                let modes = imp.fixture.modes.len();
-                let fname = imp.fixture.name.clone();
-                ws.upsert_extra(None, mfr.clone(), imp.fixture);
-                out.push(ImportReport { file, ok: true, manufacturer: mfr, gdtf_manufacturer: imp.manufacturer, fixture: fname, modes, replaced, messages: imp.warnings });
+        let path = std::path::Path::new(p);
+        let file = path.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or(p.clone());
+        let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+        let res: Result<(String, Fixture, Vec<String>), String> = (|| {
+            let data = std::fs::read(p).map_err(|e| e.to_string())?;
+            match ext.as_str() {
+                "gdtf" => gdtf::import_bytes(&data).map(|i| (i.manufacturer, i.fixture, i.warnings)),
+                "qxf" => {
+                    let t = String::from_utf8_lossy(&data);
+                    crate::convert::qlc::import_xml(&t).map(|c| (c.manufacturer, c.fixture, c.warnings))
+                }
+                "xml" => {
+                    let t = String::from_utf8_lossy(&data);
+                    if t.contains("<FixtureDefinition") {
+                        crate::convert::qlc::import_xml(&t).map(|c| (c.manufacturer, c.fixture, c.warnings))
+                    } else {
+                        crate::convert::ma2::import_xml(&t).map(|c| (c.manufacturer, c.fixture, c.warnings))
+                    }
+                }
+                "json" => {
+                    let t = String::from_utf8_lossy(&data);
+                    // Hersteller = Ordnername (Struktur der Open Fixture Library)
+                    let mfr = path
+                        .parent()
+                        .and_then(|d| d.file_name())
+                        .map(|d| d.to_string_lossy().replace('-', " "))
+                        .unwrap_or_else(|| "Unknown".into());
+                    crate::convert::ofl::import_json(&t, &mfr, 0).map(|c| (c.manufacturer, c.fixture, c.warnings))
+                }
+                "xmlp" => Err("Komprimierte MA-Library-Dateien (.xmlp) werden nicht unterstützt – Fixture in grandMA2/onPC als XML exportieren".into()),
+                _ => Err(format!("Unbekanntes Dateiformat .{ext}")),
             }
+        })();
+        match res {
+            Ok((m, f, w)) => out.push(add_import(ws, file, m, f, w)),
             Err(e) => out.push(ImportReport {
                 file,
                 ok: false,
@@ -93,6 +118,88 @@ pub fn import_gdtf(ws: &mut Workspace, paths: &[String]) -> Vec<ImportReport> {
         }
     }
     out
+}
+
+/// Fügt ein importiertes Fixture ein. grandMA2-Importe mit gleichem Namen werden zu einem
+/// Fixture mit mehreren Modes zusammengeführt (eine MA2-Datei = ein Mode).
+fn add_import(ws: &mut Workspace, file: String, src_mfr: String, mut fixture: Fixture, messages: Vec<String>) -> ImportReport {
+    let mfr = ws.match_manufacturer(&src_mfr);
+    let mut replaced = ws.find(&mfr, &fixture.name).is_some();
+    if fixture.origin == Origin::Ma2 {
+        if let Some(e) = ws.extras.iter().find(|e| e.manufacturer == mfr && e.fixture.name == fixture.name && e.fixture.origin == Origin::Ma2) {
+            let mut merged = e.fixture.clone();
+            for m in fixture.modes {
+                merged.modes.retain(|x| x.name != m.name);
+                merged.modes.push(m);
+            }
+            fixture = merged;
+            replaced = false;
+        }
+    }
+    let report = ImportReport {
+        file,
+        ok: true,
+        manufacturer: mfr.clone(),
+        gdtf_manufacturer: src_mfr,
+        fixture: fixture.name.clone(),
+        modes: fixture.modes.len(),
+        replaced,
+        messages,
+    };
+    ws.upsert_extra(None, mfr, fixture);
+    report
+}
+
+#[derive(Serialize)]
+pub struct CatalogInfo {
+    pub sources: Vec<crate::catalog::CatalogSource>,
+    pub count: usize,
+}
+
+pub fn catalog_info() -> CatalogInfo {
+    let c = crate::catalog::get();
+    CatalogInfo { sources: c.sources.clone(), count: c.entries.len() }
+}
+
+pub fn catalog_search(ws: &Workspace, query: &str, source: Option<&str>) -> Vec<crate::catalog::Hit> {
+    use std::collections::HashSet;
+    let key = |m: &str, n: &str| (norm_mfr(m), n.to_lowercase());
+    let base: HashSet<(String, String)> = ws
+        .base
+        .as_ref()
+        .map(|b| b.manufacturers.iter().flat_map(|m| m.fixtures.iter().map(move |f| key(&m.name, &f.name))).collect())
+        .unwrap_or_default();
+    let proj: HashSet<(String, String)> = ws.extras.iter().map(|e| key(&e.manufacturer, &e.fixture.name)).collect();
+    crate::catalog::search(query, source, 300)
+        .into_iter()
+        .map(|(id, e)| {
+            let k = key(&e.manufacturer, &e.fixture.name);
+            crate::catalog::Hit {
+                id,
+                source: e.source.clone(),
+                manufacturer: e.manufacturer.clone(),
+                name: e.fixture.name.clone(),
+                modes: e.fixture.modes.iter().map(|m| (m.name.clone(), m.channels.len())).collect(),
+                in_base: base.contains(&k),
+                in_project: proj.contains(&k),
+            }
+        })
+        .collect()
+}
+
+pub fn catalog_fixture(id: usize) -> Result<crate::catalog::CatalogEntry, String> {
+    crate::catalog::get().entries.get(id).cloned().ok_or_else(|| "Katalog-Eintrag nicht gefunden".into())
+}
+
+pub fn catalog_import(ws: &mut Workspace, ids: &[usize]) -> Vec<ImportReport> {
+    let c = crate::catalog::get();
+    ids.iter()
+        .filter_map(|id| c.entries.get(*id))
+        .map(|e| {
+            let src = if e.source == "qlc" { "QLC+" } else { "Open Fixture Library" };
+            add_import(ws, src.to_string(), e.manufacturer.clone(), e.fixture.clone(), vec![])
+        })
+        .collect()
 }
 
 pub fn save_fixture(ws: &mut Workspace, original: Option<Key>, manufacturer: &str, mut fixture: Fixture) -> Result<Tree, String> {

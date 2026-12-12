@@ -124,8 +124,7 @@ function renderTree() {
         const sel = fixSelected(m.name, f.name);
         const act = state.active && state.active.manufacturer === m.name && state.active.name === f.name;
         let badges = "";
-        if (f.origin === "gdtf") badges += `<span class="badge gdtf">GDTF</span>`;
-        if (f.origin === "custom") badges += `<span class="badge custom">EIGEN</span>`;
+        if (ORIGIN_BADGE[f.origin]) badges += `<span class="badge ${ORIGIN_BADGE[f.origin][0]}">${ORIGIN_BADGE[f.origin][1]}</span>`;
         if (f.overrides_base) badges += `<span class="badge override" title="Ersetzt das Fixture aus der Basis-Library">ERSETZT</span>`;
         parts.push(`<div class="fix ${sel ? "" : "excluded"} ${act ? "active" : ""}" data-m="${esc(m.name)}" data-f="${esc(f.name)}">
           <input type="checkbox" data-act="fix" ${sel ? "checked" : ""}>
@@ -188,6 +187,29 @@ function rangesHtml(rs, limit = 12) {
   if (items.length <= limit) return `<div class="ranges">${items.join("")}</div>`;
   return `<div class="ranges">${items.slice(0, limit).join("")}<span class="more" data-all="${esc(JSON.stringify(rs))}">+${items.length - limit} weitere</span></div>`;
 }
+const ORIGIN_LABEL = {
+  base: "Swisson-Basis",
+  gdtf: "GDTF-Import",
+  custom: "Eigenes Fixture",
+  qlc: "QLC+ Library",
+  ofl: "Open Fixture Library",
+  ma2: "grandMA2-Import",
+};
+const ORIGIN_BADGE = { gdtf: ["gdtf", "GDTF"], custom: ["custom", "EIGEN"], qlc: ["lib", "QLC+"], ofl: ["lib", "OFL"], ma2: ["ma2", "MA2"] };
+function modeTabsHtml(fx, active) {
+  return `<div class="mode-tabs">${fx.modes.map((m, i) => `<button data-mi="${i}" class="${i === active ? "active" : ""}">${esc(m.name)}<small>${m.channels.length}ch${m.personality ? " · P" + m.personality : ""}</small></button>`).join("")}</div>`;
+}
+function channelTableHtml(mode) {
+  const rows = mode.channels.map((c, i) => `<tr class="${c.byte > 0 ? "fine" : ""}">
+      <td class="dmx">${i + 1}</td>
+      <td>${c.attr ? esc(c.attr) : '<span style="color:var(--muted)">(leer)</span>'}</td>
+      <td class="byte">${["Coarse", "Fine", "Ultra", "Uber"][c.byte] ?? c.byte}</td>
+      <td>${rangesHtml(c.ranges)}</td></tr>`).join("");
+  return `<table class="channels"><thead><tr><th>DMX</th><th>Attribut</th><th>Byte</th><th>Ranges</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+function bindMoreRanges(root) {
+  root.querySelectorAll(".ranges .more").forEach((s) => (s.onclick = () => (s.parentElement.outerHTML = rangesHtml(JSON.parse(s.dataset.all), 9999))));
+}
 async function showFixture(manufacturer, name, modeIdx = 0) {
   let fx;
   try {
@@ -201,13 +223,8 @@ async function showFixture(manufacturer, name, modeIdx = 0) {
   const mode = fx.modes[state.activeMode];
   const rdm = fx.rdm_manufacturer || fx.rdm_model
     ? `<span class="badge rdm">RDM ${fx.rdm_manufacturer.toString(16).toUpperCase().padStart(4, "0")}:${fx.rdm_model.toString(16).toUpperCase().padStart(4, "0")}</span>` : "";
-  const origin = { base: "Swisson-Basis", gdtf: "GDTF-Import", custom: "Eigenes Fixture" }[fx.origin];
+  const origin = ORIGIN_LABEL[fx.origin] ?? fx.origin;
   const isExtra = fx.origin !== "base";
-  const rows = mode.channels.map((c, i) => `<tr class="${c.byte > 0 ? "fine" : ""}">
-      <td class="dmx">${i + 1}</td>
-      <td>${c.attr ? esc(c.attr) : '<span style="color:var(--muted)">(leer)</span>'}</td>
-      <td class="byte">${["Coarse", "Fine", "Ultra", "Uber"][c.byte] ?? c.byte}</td>
-      <td>${rangesHtml(c.ranges)}</td></tr>`).join("");
   $("detail").innerHTML = `
     <div class="detail-head">
       <div>
@@ -219,14 +236,14 @@ async function showFixture(manufacturer, name, modeIdx = 0) {
         ${isExtra ? `<button id="dDelete" class="danger">Entfernen</button>` : ""}
       </div>
     </div>
-    <div class="mode-tabs">${fx.modes.map((m, i) => `<button data-mi="${i}" class="${i === state.activeMode ? "active" : ""}">${esc(m.name)}<small>${m.channels.length}ch${m.personality ? " · P" + m.personality : ""}</small></button>`).join("")}</div>
-    <table class="channels"><thead><tr><th>DMX</th><th>Attribut</th><th>Byte</th><th>Ranges</th></tr></thead><tbody>${rows}</tbody></table>`;
+    ${modeTabsHtml(fx, state.activeMode)}
+    ${channelTableHtml(mode)}`;
   $("detail").querySelectorAll(".mode-tabs button").forEach((b) => (b.onclick = () => showFixture(manufacturer, name, +b.dataset.mi)));
-  $("detail").querySelectorAll(".ranges .more").forEach((s) => (s.onclick = () => (s.parentElement.outerHTML = rangesHtml(JSON.parse(s.dataset.all), 9999))));
+  bindMoreRanges($("detail"));
   $("dEdit").onclick = () => openBuilder(fx, manufacturer, isExtra);
   if (isExtra) {
     $("dDelete").onclick = async () => {
-      const ok = await dialog.ask(`"${fx.name}" aus dem Projekt entfernen?${fx.origin === "gdtf" ? "" : "\nDas eigene Fixture geht dabei verloren."}`, { title: "Entfernen", kind: "warning" });
+      const ok = await dialog.ask(`"${fx.name}" aus dem Projekt entfernen?${fx.origin === "custom" ? "\nDas eigene Fixture geht dabei verloren." : ""}`, { title: "Entfernen", kind: "warning" });
       if (!ok) return;
       setTree(await invoke("delete_extra", { manufacturer, name: fx.name }));
       state.active = null;
@@ -278,13 +295,12 @@ $("btnLoadBase").onclick = async () => {
   }
 };
 
-$("btnImport").onclick = async () => {
-  const paths = await dialog.open({ multiple: true, filters: [{ name: "GDTF", extensions: ["gdtf", "GDTF"] }] });
-  if (!paths || paths.length === 0) return;
-  const reports = await invoke("import_gdtf", { paths: Array.isArray(paths) ? paths : [paths] });
+// Import-Ergebnis anzeigen und importierte Fixtures auswählen
+async function applyImport(reports) {
+  if (!reports.length) return;
   $("importList").innerHTML = reports.map((r) => r.ok
     ? `<div class="imp"><div class="t">${esc(r.manufacturer)} / ${esc(r.fixture)}</div>
-        <div class="s">${esc(r.file)} · ${r.modes} Modes${r.gdtf_manufacturer !== r.manufacturer ? ` · Hersteller in GDTF: „${esc(r.gdtf_manufacturer)}“` : ""}${r.replaced ? " · ersetzt bestehendes Fixture" : ""}</div>
+        <div class="s">${esc(r.file)} · ${r.modes} ${r.modes === 1 ? "Mode" : "Modes"}${r.gdtf_manufacturer !== r.manufacturer ? ` · Hersteller in der Quelle: „${esc(r.gdtf_manufacturer)}“` : ""}${r.replaced ? " · ersetzt bestehendes Fixture" : ""}</div>
         ${r.messages.length ? `<ul>${r.messages.map((m) => `<li>${esc(m)}</li>`).join("")}</ul>` : ""}</div>`
     : `<div class="imp"><div class="t err">${esc(r.file)}</div><div class="s">${esc(r.messages.join("; "))}</div></div>`).join("");
   $("importReport").showModal();
@@ -303,8 +319,158 @@ $("btnImport").onclick = async () => {
   }
   setAttrs(await invoke("get_attrs"));
   setTree(tree);
-};
+}
 $("importClose").onclick = () => $("importReport").close();
+
+// ---------- Fixture Finder ----------
+const finder = { hits: [], selected: new Set(), active: null, activeMode: 0, timer: null, seq: 0 };
+const SOURCE_LABEL = { qlc: "QLC+", ofl: "OFL" };
+
+async function openFinder() {
+  $("finder").showModal();
+  switchFinderTab("search");
+  if (!finder.info) {
+    try {
+      finder.info = await invoke("catalog_info");
+      $("finderSources").innerHTML = "Quellen: " + finder.info.sources
+        .map((s) => `${esc(s.name)} (${s.count} Fixtures, ${esc(s.license)}, Stand ${esc(s.date)})`).join(" · ");
+    } catch (e) {
+      $("finderSources").textContent = "";
+    }
+  }
+  $("finderQuery").focus();
+  $("finderQuery").select();
+  runFinderSearch();
+}
+function switchFinderTab(tab) {
+  document.querySelectorAll("#finder .tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+  $("finderSearchTab").hidden = tab !== "search";
+  $("finderFileTab").hidden = tab !== "file";
+  $("finderImport").hidden = tab !== "search";
+  $("finderCount").hidden = tab !== "search";
+}
+document.querySelectorAll("#finder .tabs button").forEach((b) => (b.onclick = () => switchFinderTab(b.dataset.tab)));
+
+function scheduleFinderSearch() {
+  clearTimeout(finder.timer);
+  finder.timer = setTimeout(runFinderSearch, 150);
+}
+async function runFinderSearch() {
+  const q = $("finderQuery").value.trim();
+  const source = $("finderSource").value || null;
+  if (q.length < 2) {
+    finder.hits = [];
+    $("finderResults").innerHTML = `<div class="empty">Mindestens 2 Zeichen eingeben, z.B. „MAC 250“ oder „Eurolite LED Bar“.</div>`;
+    updateFinderCount();
+    return;
+  }
+  const seq = ++finder.seq;
+  const hits = await invoke("catalog_search", { query: q, source });
+  if (seq !== finder.seq) return;
+  finder.hits = hits;
+  renderFinderResults();
+}
+function renderFinderResults() {
+  if (finder.hits.length === 0) {
+    $("finderResults").innerHTML = `<div class="empty">Keine Treffer in den offenen Libraries.<br>Tipp: Fixture als GDTF von gdtf-share.com laden oder unter „Datei importieren“ ein grandMA2-XML einlesen.</div>`;
+    updateFinderCount();
+    return;
+  }
+  $("finderResults").innerHTML = finder.hits.map((h) => {
+    const modes = h.modes.map(([n, c]) => `${esc(n)} (${c})`).join(", ");
+    return `<div class="hit ${finder.active === h.id ? "active" : ""}" data-id="${h.id}">
+      <input type="checkbox" data-act="sel" ${finder.selected.has(h.id) ? "checked" : ""}>
+      <div class="hit-main" data-act="show">
+        <div class="hit-title"><b>${esc(h.manufacturer)}</b> ${esc(h.name)}
+          <span class="badge lib">${SOURCE_LABEL[h.source] ?? h.source}</span>
+          ${h.in_base ? `<span class="badge override" title="Ein Fixture mit diesem Namen ist bereits in der Swisson-Basis">IN BASIS</span>` : ""}
+          ${h.in_project ? `<span class="badge custom">IM PROJEKT</span>` : ""}</div>
+        <div class="hit-modes">${h.modes.length} ${h.modes.length === 1 ? "Mode" : "Modes"}: ${modes}</div>
+      </div>
+    </div>`;
+  }).join("") + (finder.hits.length >= 300 ? `<div class="empty">Mehr als 300 Treffer – Suche verfeinern.</div>` : "");
+  updateFinderCount();
+}
+function updateFinderCount() {
+  const n = finder.selected.size;
+  $("finderCount").textContent = n ? `${n} ausgewählt` : "";
+  $("finderImport").disabled = n === 0;
+  $("finderImport").textContent = n > 1 ? `${n} Fixtures importieren` : "Importieren";
+}
+$("finderQuery").addEventListener("input", scheduleFinderSearch);
+$("finderSource").addEventListener("change", runFinderSearch);
+$("finderResults").addEventListener("click", async (ev) => {
+  const row = ev.target.closest(".hit");
+  if (!row) return;
+  const id = +row.dataset.id;
+  if (ev.target.dataset.act === "sel") {
+    ev.target.checked ? finder.selected.add(id) : finder.selected.delete(id);
+    updateFinderCount();
+    return;
+  }
+  finder.active = id;
+  finder.activeMode = 0;
+  document.querySelectorAll("#finderResults .hit").forEach((x) => x.classList.toggle("active", +x.dataset.id === id));
+  showFinderPreview();
+});
+$("finderResults").addEventListener("dblclick", (ev) => {
+  const row = ev.target.closest(".hit");
+  if (!row) return;
+  finder.selected.add(+row.dataset.id);
+  importFinderSelection();
+});
+async function showFinderPreview() {
+  const e = await invoke("catalog_fixture", { id: finder.active });
+  const fx = e.fixture;
+  const mode = fx.modes[finder.activeMode];
+  $("finderPreview").innerHTML = `
+    <div class="detail-head"><div><h1>${esc(fx.name)}</h1>
+      <div class="sub">${esc(e.manufacturer)} · ${ORIGIN_LABEL[fx.origin]}${fx.rdm_model ? ` <span class="badge rdm">RDM ${fx.rdm_manufacturer.toString(16).toUpperCase().padStart(4, "0")}:${fx.rdm_model.toString(16).toUpperCase().padStart(4, "0")}</span>` : ""}</div></div></div>
+    ${modeTabsHtml(fx, finder.activeMode)}
+    ${channelTableHtml(mode)}`;
+  $("finderPreview").querySelectorAll(".mode-tabs button").forEach((b) => (b.onclick = () => {
+    finder.activeMode = +b.dataset.mi;
+    showFinderPreview();
+  }));
+  bindMoreRanges($("finderPreview"));
+}
+async function importFinderSelection() {
+  if (finder.selected.size === 0) return;
+  const reports = await invoke("catalog_import", { ids: [...finder.selected] });
+  finder.selected.clear();
+  $("finder").close();
+  await applyImport(reports);
+}
+$("finderImport").onclick = importFinderSelection;
+$("finderClose").onclick = () => $("finder").close();
+$("btnImport").onclick = openFinder;
+
+// Datei-Import (GDTF, grandMA2-XML, QLC+, OFL)
+async function importPaths(paths) {
+  if (!paths || paths.length === 0) return;
+  const reports = await invoke("import_files", { paths: Array.isArray(paths) ? paths : [paths] });
+  if ($("finder").open) $("finder").close();
+  await applyImport(reports);
+}
+const FILE_FILTERS = {
+  gdtf: [{ name: "GDTF", extensions: ["gdtf", "GDTF"] }],
+  ma2: [{ name: "grandMA2 XML", extensions: ["xml", "XML"] }],
+  qlc: [{ name: "QLC+ Fixture", extensions: ["qxf", "QXF", "xml"] }],
+  ofl: [{ name: "Open Fixture Library JSON", extensions: ["json"] }],
+};
+document.querySelectorAll("#finderFileTab [data-format]").forEach((b) => (b.onclick = async () => {
+  const paths = await dialog.open({ multiple: true, filters: FILE_FILTERS[b.dataset.format] });
+  await importPaths(paths);
+}));
+// Dateien auf das Fenster ziehen
+try {
+  window.__TAURI__.event.listen("tauri://drag-drop", (ev) => {
+    const paths = (ev.payload?.paths ?? []).filter((p) => /\.(gdtf|xml|qxf|json)$/i.test(p));
+    if (paths.length) importPaths(paths);
+  });
+} catch (e) {
+  /* im Browser-Test ohne Tauri-Events */
+}
 
 $("btnExport").onclick = async () => {
   if (!state.tree || state.tree.manufacturers.length === 0) return errorBox("Nichts zu exportieren – zuerst Basis-Library laden oder Fixtures hinzufügen.");

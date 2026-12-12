@@ -134,6 +134,37 @@ input.invalid, textarea.invalid { border-color: var(--warn); }
 
 #importReport { width: min(760px, 92vw); }
 #xmtDialog { width: min(620px, 92vw); }
+.badge.lib { background: rgba(250,204,21,.13); color: #facc15; }
+.badge.ma2 { background: rgba(248,113,113,.15); color: #fca5a5; }
+#finder { width: min(1280px, 96vw); height: min(840px, 94vh); }
+.finder { display: flex; flex-direction: column; height: 100%; }
+.finder > header, .finder > footer { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.finder > footer { border-top: 1px solid var(--line); border-bottom: none; }
+.finder h2 { margin: 0; font-size: 16px; }
+.tabs { display: flex; gap: 4px; }
+.tabs button { background: none; }
+.tabs button.active { background: var(--panel2); border-color: var(--accent); color: var(--accent); }
+.finder-body { flex: 1; display: grid; grid-template-columns: minmax(380px, 1fr) 1.2fr; min-height: 0; }
+.finder-body[hidden], .finder-files[hidden] { display: none; }
+.finder-list { display: flex; flex-direction: column; border-right: 1px solid var(--line); min-height: 0; }
+.finder-search { display: flex; gap: 6px; padding: 10px; border-bottom: 1px solid var(--line); }
+.finder-search input { flex: 1; font-size: 14px; padding: 7px 10px; }
+.finder-results { overflow: auto; flex: 1; }
+.hit { display: flex; gap: 10px; align-items: flex-start; padding: 8px 12px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.hit input { margin-top: 3px; }
+.hit:hover { background: var(--panel2); }
+.hit.active { background: #2a3550; }
+.hit-main { flex: 1; min-width: 0; }
+.hit-title { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.hit-modes { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.finder-preview { overflow: auto; padding: 16px 18px; }
+.finder-preview table.channels th { top: -16px; }
+.finder-files { flex: 1; padding: 24px; overflow: auto; }
+.file-cards { display: grid; grid-template-columns: repeat(2, minmax(240px, 1fr)); gap: 12px; }
+.file-cards button { text-align: left; padding: 16px; display: flex; flex-direction: column; gap: 6px; white-space: normal; font-size: 14px; }
+.file-cards button small { color: var(--muted); font-size: 12px; line-height: 1.45; }
+.finder-files .hint { color: var(--muted); margin-top: 16px; }
+.sources { color: var(--muted); font-size: 11px; max-width: 70%; }
 #xmtBody { padding: 6px 16px 10px; line-height: 1.6; }
 #xmtBody .hint { color: var(--muted); }
 #xmtBody label.target { flex-direction: row; align-items: flex-start; gap: 10px; padding: 10px; margin: 6px 0; border: 1px solid var(--line); border-radius: var(--radius); color: var(--text); font-size: 13px; cursor: pointer; }
@@ -148,3 +179,4 @@ input.invalid, textarea.invalid { border-color: var(--warn); }
 .imp .t.err { color: var(--warn); }
 .imp .s { color: var(--muted); }
 .imp ul { margin: 4px 0 0 18px; padding: 0; color: var(--accent); }
+.file-cards button .badge { align-self: flex-start; }

@@ -37,6 +37,12 @@ pub enum Origin {
     Base,
     Gdtf,
     Custom,
+    /// QLC+-Fixture-Library
+    Qlc,
+    /// Open Fixture Library
+    Ofl,
+    /// grandMA2-XML-Export
+    Ma2,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

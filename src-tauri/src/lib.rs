@@ -1,4 +1,6 @@
 pub mod api;
+pub mod catalog;
+pub mod convert;
 pub mod gdtf;
 pub mod model;
 pub mod sfl;
@@ -34,8 +36,28 @@ fn get_fixture(manufacturer: String, name: String, state: State<AppState>) -> Re
 }
 
 #[tauri::command]
-async fn import_gdtf(paths: Vec<String>, state: State<'_, AppState>) -> Result<Vec<ImportReport>, String> {
-    Ok(api::import_gdtf(&mut state.lock().unwrap(), &paths))
+async fn import_files(paths: Vec<String>, state: State<'_, AppState>) -> Result<Vec<ImportReport>, String> {
+    Ok(api::import_files(&mut state.lock().unwrap(), &paths))
+}
+
+#[tauri::command]
+async fn catalog_info() -> Result<CatalogInfo, String> {
+    Ok(api::catalog_info())
+}
+
+#[tauri::command]
+async fn catalog_search(query: String, source: Option<String>, state: State<'_, AppState>) -> Result<Vec<catalog::Hit>, String> {
+    Ok(api::catalog_search(&state.lock().unwrap(), &query, source.as_deref()))
+}
+
+#[tauri::command]
+async fn catalog_fixture(id: usize) -> Result<catalog::CatalogEntry, String> {
+    api::catalog_fixture(id)
+}
+
+#[tauri::command]
+async fn catalog_import(ids: Vec<usize>, state: State<'_, AppState>) -> Result<Vec<ImportReport>, String> {
+    Ok(api::catalog_import(&mut state.lock().unwrap(), &ids))
 }
 
 #[tauri::command]
@@ -89,7 +111,11 @@ pub fn run() {
             get_tree,
             get_attrs,
             get_fixture,
-            import_gdtf,
+            import_files,
+            catalog_info,
+            catalog_search,
+            catalog_fixture,
+            catalog_import,
             save_fixture,
             delete_extra,
             stats,

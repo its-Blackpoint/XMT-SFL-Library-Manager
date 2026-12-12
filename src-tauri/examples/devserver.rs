@@ -16,9 +16,19 @@ fn dispatch(ws: &mut Workspace, cmd: &str, a: Value) -> Result<Value, String> {
         "get_tree" => to(serde_json::to_value(ws.tree())),
         "get_attrs" => to(serde_json::to_value(ws.attrs())),
         "get_fixture" => to(serde_json::to_value(api::get_fixture(ws, &s(&a, "manufacturer"), &s(&a, "name"))?)),
-        "import_gdtf" => {
+        "import_files" => {
             let paths: Vec<String> = serde_json::from_value(a["paths"].clone()).map_err(|e| e.to_string())?;
-            to(serde_json::to_value(api::import_gdtf(ws, &paths)))
+            to(serde_json::to_value(api::import_files(ws, &paths)))
+        }
+        "catalog_info" => to(serde_json::to_value(api::catalog_info())),
+        "catalog_search" => {
+            let src = a.get("source").and_then(|v| v.as_str()).map(|x| x.to_string());
+            to(serde_json::to_value(api::catalog_search(ws, &s(&a, "query"), src.as_deref())))
+        }
+        "catalog_fixture" => to(serde_json::to_value(api::catalog_fixture(a["id"].as_u64().unwrap_or(0) as usize)?)),
+        "catalog_import" => {
+            let ids: Vec<usize> = serde_json::from_value(a["ids"].clone()).map_err(|e| e.to_string())?;
+            to(serde_json::to_value(api::catalog_import(ws, &ids)))
         }
         "save_fixture" => {
             let original = serde_json::from_value(a["original"].clone()).map_err(|e| e.to_string())?;
