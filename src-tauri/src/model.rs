@@ -63,8 +63,6 @@ pub struct Library {
     pub source: String,
     /// Header-Text bei 0x60, max. 31 Byte
     pub date: String,
-    /// Unbekanntes Header-Feld 0x14 (wird vom XMT nicht geprüft), wird durchgereicht
-    pub unknown_0x14: u32,
     /// Attribut-Tabelle, Index 0 = leer
     pub attrs: Vec<String>,
     pub manufacturers: Vec<Manufacturer>,

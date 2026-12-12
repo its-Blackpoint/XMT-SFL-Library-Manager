@@ -41,6 +41,12 @@ fn dispatch(ws: &mut Workspace, cmd: &str, a: Value) -> Result<Value, String> {
             Ok(Value::Null)
         }
         "load_project" => to(serde_json::to_value(api::load_project(ws, &s(&a, "path"))?)),
+        "find_xmt" => to(serde_json::to_value(sfl_library_manager_lib::xmt::find_targets())),
+        "export_to_xmt" => {
+            let o = serde_json::from_value(a["options"].clone()).map_err(|e| e.to_string())?;
+            let bd = std::env::temp_dir().join("sfl-devserver-backups");
+            to(serde_json::to_value(api::export_to_xmt(ws, &s(&a, "fixturesDir"), &o, &bd)?))
+        }
         _ => Err(format!("unbekanntes Command {cmd}")),
     }
 }

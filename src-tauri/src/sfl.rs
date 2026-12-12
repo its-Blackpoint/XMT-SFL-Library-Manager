@@ -75,7 +75,8 @@ pub fn read(data: &[u8]) -> Result<Library, SflError> {
     if crc32fast::hash(&tmp) != crc_stored {
         return err("CRC32 stimmt nicht – Datei beschädigt?");
     }
-    let unknown_0x14 = r.u32(0x14)?;
+    // 0x14: u16 Anzahl Hersteller, u16 Anzahl Attribute. Beim Lesen werden die Tabellengrössen
+    // verwendet (Dateien aus v0.1.0 haben hier falsche Werte), beim Schreiben neu berechnet.
     let nfix = r.u32(0x18)? as usize;
     let nmode = r.u32(0x1C)? as usize;
     let o_mfr = r.u32(0x20)? as usize;
@@ -162,7 +163,6 @@ pub fn read(data: &[u8]) -> Result<Library, SflError> {
     Ok(Library {
         source: r.fixed(0x40, 32)?,
         date: r.fixed(0x60, 32)?,
-        unknown_0x14,
         attrs,
         manufacturers,
     })
@@ -205,7 +205,6 @@ type FxMap<K, V> = HashMap<K, V, BuildHasherDefault<FxHasher>>;
 pub struct View<'a> {
     pub source: String,
     pub date: String,
-    pub unknown_0x14: u32,
     pub attrs: &'a [String],
     pub manufacturers: Vec<(&'a str, Vec<&'a Fixture>)>,
 }
@@ -231,7 +230,6 @@ impl Library {
         View {
             source: self.source.clone(),
             date: self.date.clone(),
-            unknown_0x14: self.unknown_0x14,
             attrs: &self.attrs,
             manufacturers: self.manufacturers.iter().map(|m| (m.name.as_str(), m.fixtures.iter().collect())).collect(),
         }
@@ -398,7 +396,7 @@ pub fn write(lib: &View) -> Result<Vec<u8>, SflError> {
         HEADER_SIZE as u32,
         total as u32,
         0,
-        lib.unknown_0x14,
+        (lib.manufacturers.len() as u32) | ((attrs.len() as u32) << 16),
         nfix as u32,
         nmode as u32,
         o_mfr as u32,

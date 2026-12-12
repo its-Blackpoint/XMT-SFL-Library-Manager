@@ -324,6 +324,62 @@ $("btnExport").onclick = async () => {
   }
 };
 
+// ---------- Direkt auf den XMT ----------
+let xmtTargets = [];
+async function searchXmt() {
+  $("xmtBody").innerHTML = `<p class="hint">Suche XMT …</p>`;
+  $("xmtGo").disabled = true;
+  try {
+    xmtTargets = await invoke("find_xmt");
+  } catch (e) {
+    xmtTargets = [];
+  }
+  if (xmtTargets.length === 0) {
+    $("xmtBody").innerHTML = `<p>Kein XMT gefunden.</p>
+      <ol>
+        <li>XMT per USB mit dem Computer verbinden</li>
+        <li>Am XMT den Massenspeicher-Modus aktivieren</li>
+        <li>Warten, bis das Laufwerk erscheint, dann „Erneut suchen“</li>
+      </ol>
+      <p class="hint">Erkannt wird ein Laufwerk mit einem Ordner <b>FIXTURES</b>.</p>`;
+    return;
+  }
+  $("xmtBody").innerHTML = xmtTargets.map((t, i) => `<label class="target">
+      <input type="radio" name="xmtTarget" value="${i}" ${i === 0 ? "checked" : ""}>
+      <span><b>${esc(t.volume)}</b>
+        <small>${esc(t.fixtures_dir)}</small>
+        <small>${t.existing_bytes != null
+          ? `Vorhandene Library: ${esc(t.existing_name || "ohne Namen")} (${fmtBytes(t.existing_bytes)}) – wird vorher auf dem Computer gesichert`
+          : "Noch keine LIBRARY.SFL vorhanden"}</small></span>
+    </label>`).join("") + `<p class="hint">Neue Library: „${esc($("headerName").value || "ohne Namen")}“ · ${$("stats").textContent}</p>`;
+  $("xmtGo").disabled = false;
+}
+$("btnXmt").onclick = async () => {
+  if (!state.tree || state.tree.manufacturers.length === 0) return errorBox("Nichts zu übertragen – zuerst Basis-Library laden oder Fixtures hinzufügen.");
+  if (new TextEncoder().encode($("headerName").value).length > 31) return errorBox("Der Library-Name ist zu lang (max. 31 Byte).");
+  $("xmtDialog").showModal();
+  await searchXmt();
+};
+$("xmtRefresh").onclick = searchXmt;
+$("xmtCancel").onclick = () => $("xmtDialog").close();
+$("xmtGo").onclick = async () => {
+  const sel = document.querySelector('input[name="xmtTarget"]:checked');
+  if (!sel) return;
+  const t = xmtTargets[+sel.value];
+  $("xmtGo").disabled = true;
+  $("xmtBody").innerHTML = `<p class="hint">Übertrage auf ${esc(t.volume)} …</p>`;
+  try {
+    const r = await invoke("export_to_xmt", { fixturesDir: t.fixtures_dir, options: exportOptions() });
+    $("xmtDialog").close();
+    let msg = `${r.stats.fixtures} Fixtures in ${r.stats.manufacturers} Herstellern auf „${t.volume}“ übertragen (${fmtBytes(r.stats.bytes)}).\n\nBitte das Laufwerk jetzt sicher auswerfen, bevor du den XMT trennst.`;
+    if (r.backup) msg += `\n\nDie bisherige Library wurde gesichert:\n${r.backup}`;
+    dialog.message(msg, { title: "Auf XMT übertragen", kind: "info" });
+  } catch (e) {
+    $("xmtDialog").close();
+    errorBox(e);
+  }
+};
+
 $("btnSaveProject").onclick = async () => {
   const path = await dialog.save({ defaultPath: state.projectPath ?? "Meine Library.sflproj", filters: [{ name: "SFL-Projekt", extensions: ["sflproj"] }] });
   if (!path) return;

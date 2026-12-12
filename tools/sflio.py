@@ -57,7 +57,7 @@ def write(lib,path):
     for rs in rsets:
         for r in rs: S(r[3])
     out=bytearray(o_str+len(strs))
-    struct.pack_into('<4s15I',out,0,b'SWFL',1,0x80,len(out),0,lib['unk'],nfix,nmode,o_mfr,o_fix,o_mode,o_ch,o_attr,o_rng,o_str,len(strs))
+    struct.pack_into('<4s15I',out,0,b'SWFL',1,0x80,len(out),0,len(lib['mfrs'])|(len(attrs)<<16),nfix,nmode,o_mfr,o_fix,o_mode,o_ch,o_attr,o_rng,o_str,len(strs))
     out[0x40:0x40+len(lib['source'])]=lib['source'].encode(); out[0x60:0x60+len(lib['date'])]=lib['date'].encode()
     fi=0
     for i,m in enumerate(lib['mfrs']):

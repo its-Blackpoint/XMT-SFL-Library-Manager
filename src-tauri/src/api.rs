@@ -173,3 +173,15 @@ pub fn load_project(ws: &mut Workspace, path: &str) -> Result<ProjectLoad, Strin
     }
     Ok(ProjectLoad { tree: ws.tree(), attrs: ws.attrs(), project: p, base_loaded, base_message })
 }
+
+#[derive(Serialize)]
+pub struct XmtExport {
+    pub stats: Stats,
+    pub backup: Option<String>,
+}
+
+pub fn export_to_xmt(ws: &Workspace, fixtures_dir: &str, opt: &ExportOptions, backup_dir: &std::path::Path) -> Result<XmtExport, String> {
+    let (bytes, stats) = build(ws, opt)?;
+    let backup = crate::xmt::write_library(std::path::Path::new(fixtures_dir), &bytes, backup_dir, &stamp())?;
+    Ok(XmtExport { stats, backup: backup.map(|p| p.to_string_lossy().into_owned()) })
+}

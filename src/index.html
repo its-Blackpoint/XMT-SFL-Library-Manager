@@ -20,10 +20,11 @@
     <div class="spacer"></div>
     <label class="header-name">
       <span>Library-Name</span>
-      <input id="headerName" maxlength="31" placeholder="z.B. Stagelight 2026-12" />
+      <input id="headerName" maxlength="31" placeholder="z.B. Meine Library" />
       <small id="headerCount">0/31</small>
     </label>
-    <button id="btnExport" class="accent">LIBRARY.SFL exportieren</button>
+    <button id="btnExport">Als Datei exportieren</button>
+    <button id="btnXmt" class="accent">Auf XMT übertragen</button>
   </header>
 
   <main>
@@ -111,6 +112,20 @@
       <h2>GDTF-Import</h2>
       <div id="importList"></div>
       <footer><span class="spacer"></span><button id="importClose" class="accent">OK</button></footer>
+    </div>
+  </dialog>
+
+  <!-- XMT-Auswahl -->
+  <dialog id="xmtDialog">
+    <div class="report">
+      <h2>Auf XMT übertragen</h2>
+      <div id="xmtBody"></div>
+      <footer>
+        <button id="xmtRefresh">Erneut suchen</button>
+        <span class="spacer"></span>
+        <button id="xmtCancel">Abbrechen</button>
+        <button id="xmtGo" class="accent">Übertragen</button>
+      </footer>
     </div>
   </dialog>
 

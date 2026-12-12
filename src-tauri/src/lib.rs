@@ -3,11 +3,12 @@ pub mod gdtf;
 pub mod model;
 pub mod sfl;
 pub mod workspace;
+pub mod xmt;
 
 use api::*;
 use model::*;
 use std::sync::Mutex;
-use tauri::State;
+use tauri::{Manager, State};
 use workspace::*;
 
 type AppState = Mutex<Workspace>;
@@ -67,6 +68,17 @@ async fn load_project(path: String, state: State<'_, AppState>) -> Result<Projec
     api::load_project(&mut state.lock().unwrap(), &path)
 }
 
+#[tauri::command]
+async fn find_xmt() -> Result<Vec<xmt::XmtTarget>, String> {
+    Ok(xmt::find_targets())
+}
+
+#[tauri::command]
+async fn export_to_xmt(fixtures_dir: String, options: ExportOptions, app: tauri::AppHandle, state: State<'_, AppState>) -> Result<XmtExport, String> {
+    let backup_dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("XMT-Backups");
+    api::export_to_xmt(&state.lock().unwrap(), &fixtures_dir, &options, &backup_dir)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -83,7 +95,9 @@ pub fn run() {
             stats,
             export_library,
             save_project,
-            load_project
+            load_project,
+            find_xmt,
+            export_to_xmt
         ])
         .run(tauri::generate_context!())
         .expect("Fehler beim Starten der App");

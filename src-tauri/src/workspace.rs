@@ -86,7 +86,20 @@ pub fn truncate_bytes(s: &str, max: usize) -> String {
 
 /// Heutiges Datum (UTC) als YYYY-MM-DD, ohne zusätzliche Abhängigkeit
 pub fn today() -> String {
-    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    date_of(now_secs())
+}
+
+fn now_secs() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+/// Zeitstempel (UTC) für Dateinamen: YYYY-MM-DD_HHMMSS
+pub fn stamp() -> String {
+    let s = now_secs();
+    format!("{}_{:02}{:02}{:02}", date_of(s), (s / 3600) % 24, (s / 60) % 60, s % 60)
+}
+
+fn date_of(secs: u64) -> String {
     let z = (secs / 86400) as i64 + 719468;
     let era = z.div_euclid(146097);
     let doe = z - era * 146097;
@@ -229,14 +242,13 @@ impl Workspace {
             map.entry(k.0).or_default().push(&e.fixture);
         }
         static EMPTY_ATTRS: [String; 0] = [];
-        let (attrs, unknown_0x14): (&[String], u32) = match &self.base {
-            Some(b) => (&b.attrs, b.unknown_0x14),
-            None => (&EMPTY_ATTRS, 0),
+        let attrs: &[String] = match &self.base {
+            Some(b) => &b.attrs,
+            None => &EMPTY_ATTRS,
         };
         let mut v = sfl::View {
             source: truncate_bytes(header_name.trim(), sfl::MAX_HEADER_TEXT),
             date: today(),
-            unknown_0x14,
             attrs,
             manufacturers: map.into_iter().filter(|(_, f)| !f.is_empty()).collect(),
         };

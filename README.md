@@ -13,9 +13,15 @@ Läuft auf macOS, Windows und Linux (Tauri v2: Rust-Kern + Web-Oberfläche).
 - Fixture-Builder für eigene Fixtures (oder ein Basis-Fixture als Vorlage kopieren)
 - Projektdatei `.sflproj` (JSON): Auswahl, Library-Name, eigene/importierte Fixtures und Pfad
   zur Basis-Library – getrennt von der Swisson-Datei. Neue Swisson-Library laden, Projekt drüber, exportieren.
-- Export als `LIBRARY.SFL` mit eigenem Library-Namen (max. 31 Zeichen, wird am XMT angezeigt)
+- Export als `LIBRARY.SFL` mit eigenem Library-Namen (max. 31 Zeichen, wird am XMT angezeigt),
+  z.B. „Meine Library“
+- **Direkt auf den XMT übertragen:** XMT per USB im Massenspeicher-Modus verbinden, „Auf XMT übertragen“.
+  Die App findet das Laufwerk am Ordner `FIXTURES`, sichert eine vorhandene `LIBRARY.SFL` auf dem
+  Computer (App-Datenordner, Unterordner `XMT-Backups`), schreibt die neue Library und prüft sie
+  durch Zurücklesen. Danach das Laufwerk sicher auswerfen.
 
-**Wichtig:** Der XMT-500 lädt die Datei nur, wenn sie exakt `LIBRARY.SFL` heisst.
+**Wichtig:** Der XMT-500 lädt die Datei nur, wenn sie exakt `LIBRARY.SFL` heisst und im Ordner
+`FIXTURES` liegt.
 
 ## Entwickeln
 Voraussetzungen: [Rust](https://rustup.rs), Node.js (LTS) und die
@@ -42,6 +48,7 @@ Start eine Warnung (Rechtsklick → Öffnen), Windows SmartScreen ebenfalls.
 ## Aufbau
 - `src-tauri/src/sfl.rs` – Reader/Writer für das SWFL-Format v1
 - `src-tauri/src/gdtf.rs` – GDTF-Import
+- `src-tauri/src/xmt.rs` – XMT-Laufwerk finden, Backup, Übertragung
 - `src-tauri/src/workspace.rs` – Basis + Extras, Zusammenstellen der Export-Library
 - `src-tauri/src/api.rs` – App-Logik (ohne Tauri, testbar)
 - `src-tauri/src/lib.rs` – Tauri-Commands

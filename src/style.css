@@ -133,6 +133,13 @@ input.invalid, textarea.invalid { border-color: var(--warn); }
 .msg { color: var(--warn); }
 
 #importReport { width: min(760px, 92vw); }
+#xmtDialog { width: min(620px, 92vw); }
+#xmtBody { padding: 6px 16px 10px; line-height: 1.6; }
+#xmtBody .hint { color: var(--muted); }
+#xmtBody label.target { flex-direction: row; align-items: flex-start; gap: 10px; padding: 10px; margin: 6px 0; border: 1px solid var(--line); border-radius: var(--radius); color: var(--text); font-size: 13px; cursor: pointer; }
+#xmtBody label.target:has(input:checked) { border-color: var(--accent); }
+#xmtBody label.target small { color: var(--muted); display: block; }
+#xmtBody ol { margin: 6px 0 0 18px; padding: 0; color: var(--muted); }
 .report { display: flex; flex-direction: column; }
 .report h2 { padding: 14px 16px 6px; }
 #importList { padding: 6px 16px; max-height: 60vh; overflow: auto; }

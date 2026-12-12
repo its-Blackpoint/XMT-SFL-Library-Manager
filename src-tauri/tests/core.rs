@@ -41,3 +41,17 @@ fn gdtf_matches_swisson() {
     println!("{checked} Modes identisch");
     assert!(checked > 0);
 }
+
+#[test]
+fn header_counts() {
+    let Ok(base) = std::env::var("SFL_BASE") else { return };
+    let data = std::fs::read(base).unwrap();
+    // Original: 0x14 = Anzahl Hersteller | Anzahl Attribute << 16
+    assert_eq!(&data[0x14..0x18], &(126u32 | (2133u32 << 16)).to_le_bytes());
+    let mut lib = sfl::read(&data).unwrap();
+    lib.manufacturers.truncate(4);
+    let out = sfl::write(&lib.view()).unwrap();
+    let v = u32::from_le_bytes(out[0x14..0x18].try_into().unwrap());
+    assert_eq!(v & 0xffff, 4);
+    assert_eq!(v >> 16, 2133);
+}
