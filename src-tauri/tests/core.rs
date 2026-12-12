@@ -95,3 +95,40 @@ fn convert_open_libraries() {
         assert!(ok > 500);
     }
 }
+
+/// Übertragung mit Fortschritt: Backup, Schreiben, Kontrolle in Blöcken
+#[test]
+fn xmt_write_progress() {
+    use sfl_library_manager_lib::xmt;
+    let dir = std::env::temp_dir().join(format!("xmt-test-{}", std::process::id()));
+    let fx = dir.join("FIXTURES");
+    let bk = dir.join("backup");
+    std::fs::create_dir_all(&fx).unwrap();
+    std::fs::write(fx.join("LIBRARY.SFL"), vec![7u8; 700_000]).unwrap();
+    let data: Vec<u8> = (0..1_500_000u32).map(|i| (i % 251) as u8).collect();
+    let mut phases: Vec<(String, u64, u64)> = Vec::new();
+    let backup = xmt::write_library_progress(&fx, &data, &bk, "t", &mut |p| phases.push((p.phase, p.done, p.total))).unwrap();
+    assert!(backup.is_some());
+    assert_eq!(std::fs::read(fx.join("LIBRARY.SFL")).unwrap(), data);
+    assert_eq!(std::fs::read(backup.unwrap()).unwrap().len(), 700_000);
+    let names: Vec<&str> = phases.iter().map(|p| p.0.as_str()).collect();
+    for want in ["Sichere bisherige Library", "Schreibe auf den XMT", "Schliesse Schreibvorgang ab", "Kontrolliere"] {
+        assert!(names.contains(&want), "Phase fehlt: {want}");
+    }
+    let last_write = phases.iter().filter(|p| p.0 == "Schreibe auf den XMT").last().unwrap();
+    assert_eq!((last_write.1, last_write.2), (1_500_000, 1_500_000));
+    println!("{} Fortschrittsmeldungen", phases.len());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// PATCH.BIN vom XMT: Lesen und byte-identisch zurückschreiben (PATCH_BIN)
+#[test]
+fn patch_roundtrip() {
+    use sfl_library_manager_lib::patch;
+    let Ok(p) = std::env::var("PATCH_BIN") else { return };
+    let data = std::fs::read(p).unwrap();
+    let entries = patch::read(&data).unwrap();
+    assert_eq!(entries.len(), 3);
+    assert_eq!((entries[1].fixture.as_str(), entries[1].mode.as_str(), entries[1].address, entries[1].footprint), ("Yara", "11ch - Stage", 81, 11));
+    assert_eq!(patch::write(&entries).unwrap(), data);
+}

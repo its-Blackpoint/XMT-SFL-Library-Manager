@@ -16,6 +16,8 @@ const state = {
   active: null, // {manufacturer, name}
   activeMode: 0,
   projectPath: null,
+  patch: [],
+  previewExpanded: new Set(),
 };
 
 // ---------- Hilfen ----------
@@ -96,6 +98,10 @@ function fixVisible(m, f, q, filter) {
   return true;
 }
 function renderTree() {
+  renderLibraryTree();
+  renderPreview();
+}
+function renderLibraryTree() {
   const el = $("tree");
   const t = state.tree;
   if (!t || t.manufacturers.length === 0) {
@@ -636,7 +642,10 @@ async function searchXmt() {
         <small>${t.existing_bytes != null
           ? `Vorhandene Library: ${esc(t.existing_name || "ohne Namen")} (${fmtBytes(t.existing_bytes)}) – wird vorher auf dem Computer gesichert`
           : "Noch keine LIBRARY.SFL vorhanden"}</small></span>
-    </label>`).join("") + `<p class="hint">Neue Library: „${esc($("headerName").value || "ohne Namen")}“ · ${$("stats").textContent}</p>`;
+    </label>`).join("") + `<p class="hint">Neue Library: „${esc($("headerName").value || "ohne Namen")}“ · ${$("stats").textContent}</p>`
+    + (state.patch.length
+      ? `<label class="check"><input type="checkbox" id="xmtWithPatch" checked> Patch mitübertragen (${state.patch.length} Fixtures → PATCH/PATCH.BIN, bestehender Patch wird gesichert)</label>`
+      : "");
   $("xmtGo").disabled = false;
 }
 $("btnXmt").onclick = async () => {
@@ -651,19 +660,46 @@ $("xmtGo").onclick = async () => {
   const sel = document.querySelector('input[name="xmtTarget"]:checked');
   if (!sel) return;
   const t = xmtTargets[+sel.value];
+  const withPatch = !!document.getElementById("xmtWithPatch")?.checked; // vor dem Ersetzen des Dialoginhalts lesen
   $("xmtGo").disabled = true;
-  $("xmtBody").innerHTML = `<p class="hint">Übertrage auf ${esc(t.volume)} …</p>`;
+  $("xmtRefresh").disabled = true;
+  $("xmtCancel").disabled = true;
+  $("xmtBody").innerHTML = `<p>Übertrage auf <b>${esc(t.volume)}</b> – XMT nicht trennen.</p>
+    <div class="progress"><div class="progress-bar" id="xmtBar"></div></div>
+    <p class="hint" id="xmtPhase">Starte …</p>`;
+  // Fortschritt aus dem Rust-Teil (Tauri-Channel); im Browser-Test ohne Channel
+  const Channel = window.__TAURI__.core.Channel;
+  const onProgress = Channel ? new Channel() : null;
+  if (onProgress) onProgress.onmessage = showXmtProgress;
   try {
-    const r = await invoke("export_to_xmt", { fixturesDir: t.fixtures_dir, options: exportOptions() });
+    const r = await invoke("export_to_xmt", { fixturesDir: t.fixtures_dir, options: exportOptions(), withPatch, onProgress });
     $("xmtDialog").close();
     let msg = `${r.stats.fixtures} Fixtures in ${r.stats.manufacturers} Herstellern auf „${t.volume}“ übertragen (${fmtBytes(r.stats.bytes)}).\n\nBitte das Laufwerk jetzt sicher auswerfen, bevor du den XMT trennst.`;
     if (r.backup) msg += `\n\nDie bisherige Library wurde gesichert:\n${r.backup}`;
+    if (r.patch_written) msg += `\n\nPatch übertragen (${state.patch.length} Fixtures).` + (r.patch_backup ? ` Bisheriger Patch gesichert:\n${r.patch_backup}` : "");
     dialog.message(msg, { title: "Auf XMT übertragen", kind: "info" });
   } catch (e) {
     $("xmtDialog").close();
     errorBox(e);
+  } finally {
+    $("xmtRefresh").disabled = false;
+    $("xmtCancel").disabled = false;
   }
 };
+function showXmtProgress(p) {
+  const bar = $("xmtBar");
+  if (!bar) return;
+  if (p.total > 0) {
+    const pct = Math.min(100, Math.round((p.done / p.total) * 100));
+    bar.classList.remove("indeterminate");
+    bar.style.width = pct + "%";
+    $("xmtPhase").textContent = `${p.phase} … ${pct} % (${fmtBytes(p.done)} von ${fmtBytes(p.total)})`;
+  } else {
+    bar.classList.add("indeterminate");
+    bar.style.width = "";
+    $("xmtPhase").textContent = `${p.phase} …`;
+  }
+}
 
 $("btnSaveProject").onclick = async () => {
   const path = await dialog.save({ defaultPath: state.projectPath ?? "Meine Library.sflproj", filters: [{ name: "SFL-Projekt", extensions: ["sflproj"] }] });
@@ -689,6 +725,8 @@ $("btnOpenProject").onclick = async () => {
     state.projectPath = path;
     state.excludedMfrs = new Set(r.project.excluded_manufacturers);
     state.excludedFix = new Set(r.project.excluded_fixtures.map(([m, f]) => key(m, f)));
+    state.patch = r.project.patch ?? [];
+    updatePatchButton();
     $("headerName").value = r.project.header_name;
     $("headerName").dispatchEvent(new Event("input"));
     setAttrs(r.attrs);
@@ -922,3 +960,205 @@ $("btnNewFixture").onclick = () => openBuilder(null, "", false);
     console.error(e);
   }
 })();
+
+
+// ---------- Vorschau: was auf den XMT kommt ----------
+function renderPreview() {
+  const el = $("preview");
+  const t = state.tree;
+  if (!t || t.manufacturers.length === 0) {
+    el.innerHTML = `<div class="empty">Hier erscheint alles, was ausgewählt ist und auf den XMT übertragen wird.</div>`;
+    $("previewCount").textContent = "";
+    return;
+  }
+  const q = $("previewSearch").value.trim().toLowerCase();
+  let nm = 0, nf = 0;
+  const parts = [];
+  for (const m of t.manufacturers) {
+    const sel = m.fixtures.filter((f) => fixSelected(m.name, f.name));
+    if (!sel.length) continue;
+    nm++;
+    nf += sel.length;
+    const vis = q ? sel.filter((f) => m.name.toLowerCase().includes(q) || f.name.toLowerCase().includes(q)) : sel;
+    if (!vis.length) continue;
+    // Bei einer Suche nach Fixture-Namen aufklappen, bei Treffer im Herstellernamen zugeklappt lassen
+    const open = state.previewExpanded.has(m.name) || (q && !m.name.toLowerCase().includes(q));
+    parts.push(`<div class="mfr" data-m="${esc(m.name)}">
+      <div class="row"><span class="caret" data-act="caret">${open ? "▾" : "▸"}</span>
+        <span class="name" data-act="caret">${esc(m.name)}</span><span class="count">${sel.length}</span></div>`);
+    if (open) {
+      for (const f of vis) {
+        const act = state.active && state.active.manufacturer === m.name && state.active.name === f.name;
+        const badge = ORIGIN_BADGE[f.origin] ? `<span class="badge ${ORIGIN_BADGE[f.origin][0]}">${ORIGIN_BADGE[f.origin][1]}</span>` : "";
+        parts.push(`<div class="fix ${act ? "active" : ""}" data-m="${esc(m.name)}" data-f="${esc(f.name)}">
+          <span class="name" data-act="show" title="${esc(f.name)}">${esc(f.name)}</span>${badge}
+          <span class="modes">${f.modes} ${f.modes === 1 ? "Mode" : "Modes"}</span>
+          <button class="icon small-x" data-act="remove" title="Nicht übertragen">✕</button>
+        </div>`);
+      }
+    }
+    parts.push(`</div>`);
+  }
+  $("previewCount").textContent = `${nm} Hersteller · ${nf} Fixtures`;
+  el.innerHTML = parts.join("") || `<div class="empty">${q ? "Keine Treffer." : "Nichts ausgewählt – links Hersteller oder Fixtures anhaken."}</div>`;
+}
+$("previewSearch").addEventListener("input", renderPreview);
+$("preview").addEventListener("click", (ev) => {
+  const act = ev.target.dataset.act;
+  if (!act) return;
+  if (act === "caret") {
+    const name = ev.target.closest(".mfr").dataset.m;
+    state.previewExpanded.has(name) ? state.previewExpanded.delete(name) : state.previewExpanded.add(name);
+    renderPreview();
+    return;
+  }
+  const row = ev.target.closest(".fix");
+  const m = mfrByName(row.dataset.m);
+  const f = m.fixtures.find((x) => x.name === row.dataset.f);
+  if (act === "remove") toggleFix(m, f);
+  else showFixture(m.name, f.name);
+});
+
+// ---------- Patch ----------
+const PSEP = " — ";
+let patchFx = null; // gewähltes Fixture im Hinzufügen-Bereich
+let patchTimer = null;
+function updatePatchButton() {
+  $("btnPatch").textContent = state.patch.length ? `Patch (${state.patch.length})` : "Patch";
+}
+function nextFreeAddress() {
+  return state.patch.reduce((mx, e) => Math.max(mx, e.address + e.footprint), 1);
+}
+function nextNumber() {
+  return state.patch.reduce((mx, e) => Math.max(mx, e.number), 0) + 1;
+}
+function openPatch() {
+  if (!state.tree) return errorBox("Zuerst eine Library laden.");
+  const opts = [];
+  for (const m of state.tree.manufacturers) for (const f of m.fixtures) if (fixSelected(m.name, f.name)) opts.push(`<option value="${esc(m.name + PSEP + f.name)}">`);
+  $("paFixtureList").innerHTML = opts.join("");
+  setAddDefaults();
+  $("patchDialog").showModal();
+  renderPatch();
+  $("paFixture").focus();
+}
+$("btnPatch").onclick = openPatch;
+$("patchClose").onclick = $("patchDone").onclick = () => $("patchDialog").close();
+
+$("paFixture").addEventListener("input", async () => {
+  const v = $("paFixture").value;
+  const i = v.indexOf(PSEP);
+  patchFx = null;
+  $("paMode").innerHTML = "";
+  $("paMode").disabled = true;
+  $("paAdd").disabled = true;
+  if (i < 0) return;
+  const manufacturer = v.slice(0, i), name = v.slice(i + PSEP.length);
+  const m = state.tree.manufacturers.find((x) => x.name === manufacturer);
+  if (!m || !m.fixtures.some((f) => f.name === name)) return;
+  try {
+    const fx = await invoke("get_fixture", { manufacturer, name });
+    patchFx = { manufacturer, fx };
+    $("paMode").innerHTML = fx.modes.map((mo, k) => `<option value="${k}">${esc(mo.name)} (${mo.channels.length} Kanäle)</option>`).join("");
+    $("paMode").disabled = false;
+    $("paAdd").disabled = false;
+  } catch (e) {
+    /* Eingabe noch unvollständig */
+  }
+});
+$("paAdd").onclick = () => {
+  if (!patchFx) return;
+  const mode = patchFx.fx.modes[+$("paMode").value];
+  const count = Math.max(1, Math.min(512, +$("paCount").value || 1));
+  let addr = Math.max(1, +$("paAddr").value || nextFreeAddress());
+  let num = Math.max(1, +$("paNum").value || nextNumber());
+  const fp = mode.channels.length;
+  if (addr + fp * count - 1 > 512) {
+    return dialog.message(`${count} × ${fp} Kanäle ab Adresse ${addr} passen nicht in ein Universum (max. 512).`, { title: "Patch", kind: "warning" });
+  }
+  for (let i = 0; i < count; i++) {
+    state.patch.push({ number: num++, manufacturer: patchFx.manufacturer, fixture: patchFx.fx.name, mode: mode.name, address: addr, footprint: fp, unknown: 1, reserved: [] });
+    addr += fp;
+  }
+  $("paAddr").value = Math.min(512, addr);
+  $("paNum").value = num;
+  patchChanged();
+};
+function setAddDefaults() {
+  $("paAddr").value = Math.min(512, nextFreeAddress());
+  $("paNum").value = nextNumber();
+}
+function patchChanged(resetDefaults = false) {
+  state.patch.sort((a, b) => a.address - b.address || a.number - b.number);
+  if (resetDefaults) setAddDefaults();
+  updatePatchButton();
+  renderPatch();
+  invoke("patch_set", { entries: state.patch });
+}
+function renderPatch() {
+  $("patchCount").textContent = state.patch.length ? `${state.patch.length} Fixtures` : "";
+  $("patchEmpty").hidden = state.patch.length > 0;
+  $("patchRows").innerHTML = state.patch.map((e, i) => `<tr data-i="${i}">
+      <td><input type="number" class="num" data-f="number" min="1" max="65535" value="${e.number}"></td>
+      <td>${esc(e.manufacturer)}</td><td>${esc(e.fixture)}</td><td>${esc(e.mode)}</td>
+      <td><input type="number" class="num" data-f="address" min="1" max="512" value="${e.address}"></td>
+      <td class="dmx">${e.address + e.footprint - 1}</td><td class="dmx">${e.footprint}</td>
+      <td><button class="icon small-x" data-act="del" title="Entfernen">✕</button></td></tr>`).join("");
+  clearTimeout(patchTimer);
+  patchTimer = setTimeout(checkPatch, 150);
+}
+async function checkPatch() {
+  if (!state.patch.length) {
+    $("patchMsgs").innerHTML = "";
+    return;
+  }
+  const r = await invoke("patch_check", { entries: state.patch, options: exportOptions() });
+  $("patchRows").querySelectorAll("tr").forEach((tr) => tr.classList.toggle("missing", r.missing.includes(+tr.dataset.i)));
+  $("patchMsgs").innerHTML = [...r.errors.map((m) => `<div class="err">✕ ${esc(m)}</div>`), ...r.warnings.map((m) => `<div class="warnline">! ${esc(m)}</div>`)].join("")
+    || `<div class="okline">✓ Keine Konflikte, alle Fixtures sind in der Library.</div>`;
+}
+$("patchRows").addEventListener("change", (ev) => {
+  const f = ev.target.dataset.f;
+  if (!f) return;
+  const e = state.patch[+ev.target.closest("tr").dataset.i];
+  e[f] = Math.max(1, Math.min(f === "address" ? 512 : 65535, +ev.target.value || 1));
+  patchChanged();
+});
+$("patchRows").addEventListener("click", (ev) => {
+  if (ev.target.dataset.act !== "del") return;
+  state.patch.splice(+ev.target.closest("tr").dataset.i, 1);
+  patchChanged(true);
+});
+$("patchRenumber").onclick = () => {
+  state.patch.forEach((e, i) => (e.number = i + 1));
+  patchChanged();
+};
+$("patchClear").onclick = async () => {
+  if (!state.patch.length) return;
+  if (!(await dialog.ask(`Alle ${state.patch.length} Patch-Einträge entfernen?`, { title: "Patch", kind: "warning" }))) return;
+  state.patch = [];
+  patchChanged(true);
+};
+$("patchOpen").onclick = async () => {
+  const path = await dialog.open({ multiple: false, filters: [{ name: "XMT Patch", extensions: ["BIN", "bin"] }] });
+  if (!path) return;
+  try {
+    const entries = await invoke("patch_import", { path });
+    if (state.patch.length && !(await dialog.ask(`Aktuellen Patch (${state.patch.length} Einträge) durch ${entries.length} Einträge aus der Datei ersetzen?`, { title: "Patch öffnen", kind: "warning" }))) return;
+    state.patch = entries;
+    patchChanged(true);
+  } catch (e) {
+    errorBox(e);
+  }
+};
+$("patchSave").onclick = async () => {
+  const path = await dialog.save({ defaultPath: "PATCH.BIN", filters: [{ name: "XMT Patch", extensions: ["BIN"] }] });
+  if (!path) return;
+  try {
+    await invoke("patch_set", { entries: state.patch });
+    await invoke("patch_export", { path });
+    dialog.message(`${state.patch.length} Patch-Einträge gespeichert.\n\nAuf dem XMT gehört die Datei als PATCH.BIN in den Ordner PATCH.`, { title: "Patch", kind: "info" });
+  } catch (e) {
+    errorBox(e);
+  }
+};

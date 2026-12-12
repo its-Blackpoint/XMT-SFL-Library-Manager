@@ -55,7 +55,22 @@ fn dispatch(ws: &mut Workspace, src: &finder::Sources, cmd: &str, a: Value) -> R
         "export_to_xmt" => {
             let o = serde_json::from_value(a["options"].clone()).map_err(|e| e.to_string())?;
             let bd = std::env::temp_dir().join("sfl-devserver-backups");
-            to(serde_json::to_value(api::export_to_xmt(ws, &s(&a, "fixturesDir"), &o, &bd)?))
+            let wp = a.get("withPatch").and_then(|v| v.as_bool()).unwrap_or(false);
+            to(serde_json::to_value(api::export_to_xmt_full(ws, &s(&a, "fixturesDir"), &o, wp, &bd, &mut |_| {})?))
+        }
+        "patch_set" => {
+            ws.patch = serde_json::from_value(a["entries"].clone()).map_err(|e| e.to_string())?;
+            Ok(Value::Null)
+        }
+        "patch_check" => {
+            let e: Vec<sfl_library_manager_lib::patch::PatchEntry> = serde_json::from_value(a["entries"].clone()).map_err(|e| e.to_string())?;
+            let o = serde_json::from_value(a["options"].clone()).map_err(|e| e.to_string())?;
+            to(serde_json::to_value(api::patch_check(ws, &e, &o)))
+        }
+        "patch_import" => to(serde_json::to_value(api::patch_import(&s(&a, "path"))?)),
+        "patch_export" => {
+            api::patch_export(ws, &s(&a, "path"))?;
+            Ok(Value::Null)
         }
         "finder_info" => to(serde_json::to_value(finder::info(src))),
         "share_login" => {

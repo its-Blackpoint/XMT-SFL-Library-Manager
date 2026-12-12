@@ -33,6 +33,13 @@ Läuft auf macOS, Windows und Linux (Tauri v2: Rust-Kern + Web-Oberfläche).
   Computer (App-Datenordner, Unterordner `XMT-Backups`), schreibt die neue Library und prüft sie
   durch Zurücklesen. Danach das Laufwerk sicher auswerfen.
 
+- **Patch:** Fixtures aus der Library mit Nummer, Mode und DMX-Adresse patchen (Anzahl, automatische
+  nächste freie Adresse, Konflikt- und Library-Prüfung), PATCH.BIN vom XMT öffnen oder als Datei speichern.
+  Wird im Projekt gespeichert und beim Übertragen optional nach `PATCH/PATCH.BIN` geschrieben
+  (bestehende Datei wird gesichert). Format: siehe `src-tauri/src/patch.rs`.
+- Rechte Spalte „Auf dem XMT“: Vorschau von allem, was übertragen wird.
+- Fortschrittsanzeige beim Übertragen auf den XMT.
+
 **Wichtig:** Der XMT-500 lädt die Datei nur, wenn sie exakt `LIBRARY.SFL` heisst und im Ordner
 `FIXTURES` liegt.
 
@@ -65,7 +72,8 @@ Start eine Warnung (Rechtsklick → Öffnen), Windows SmartScreen ebenfalls.
 - `src-tauri/src/gdtfshare.rs` – GDTF-Share-API-Client
 - `src-tauri/src/finder.rs` – gemeinsame Suche über alle Quellen
 - `src-tauri/src/catalog.rs` + `catalog/catalog.json.gz` – eingebauter Katalog (`examples/build_catalog.rs`)
-- `src-tauri/src/xmt.rs` – XMT-Laufwerk finden, Backup, Übertragung
+- `src-tauri/src/xmt.rs` – XMT-Laufwerk finden, Backup, Übertragung (mit Fortschritt)
+- `src-tauri/src/patch.rs` – Patch-Datei (PATCH.BIN, Format SWPT)
 - `src-tauri/src/workspace.rs` – Basis + Extras, Zusammenstellen der Export-Library
 - `src-tauri/src/api.rs` – App-Logik (ohne Tauri, testbar)
 - `src-tauri/src/lib.rs` – Tauri-Commands

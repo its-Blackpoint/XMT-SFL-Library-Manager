@@ -16,6 +16,7 @@
     <div class="group">
       <button id="btnImport">Fixture Finder</button>
       <button id="btnNewFixture">Neues Fixture</button>
+      <button id="btnPatch">Patch</button>
     </div>
     <div class="spacer"></div>
     <label class="header-name">
@@ -51,6 +52,14 @@
     <section class="detail-pane" id="detail">
       <div class="empty">Fixture im Baum anklicken, um die Modes und Channels zu sehen.</div>
     </section>
+
+    <aside class="tree-pane preview-pane">
+      <div class="tree-tools">
+        <div class="pane-title"><b>Auf dem XMT</b><span id="previewCount"></span></div>
+        <input id="previewSearch" type="search" placeholder="In der Vorschau suchen …" />
+      </div>
+      <div id="preview" class="tree"></div>
+    </aside>
   </main>
 
   <footer class="statusbar">
@@ -172,6 +181,42 @@
       <footer><span class="spacer"></span><button type="button" id="shareLoginCancel">Abbrechen</button><button type="submit" id="shareLoginGo" class="accent">Anmelden</button></footer>
     </form>
   </dialog>
+
+  <!-- Patch -->
+  <dialog id="patchDialog">
+    <div class="patch">
+      <header>
+        <h2>Patch <small id="patchCount"></small></h2>
+        <span class="spacer"></span>
+        <button type="button" class="icon" id="patchClose" title="Schliessen">✕</button>
+      </header>
+      <div class="patch-add">
+        <label class="grow">Fixture (nur ausgewählte, die auf den XMT kommen)<input id="paFixture" list="paFixtureList" placeholder="Hersteller — Fixture" autocomplete="off"></label>
+        <label>Mode<select id="paMode" disabled></select></label>
+        <label class="narrow">Anzahl<input id="paCount" type="number" min="1" max="512" value="1"></label>
+        <label class="narrow">Start-Adresse<input id="paAddr" type="number" min="1" max="512"></label>
+        <label class="narrow">Start-Nr.<input id="paNum" type="number" min="1" max="65535"></label>
+        <button id="paAdd" class="accent" disabled>Hinzufügen</button>
+      </div>
+      <div class="patch-body">
+        <table class="channels patch-table">
+          <thead><tr><th>Nr.</th><th>Hersteller</th><th>Fixture</th><th>Mode</th><th>Adresse</th><th>bis</th><th>Kanäle</th><th></th></tr></thead>
+          <tbody id="patchRows"></tbody>
+        </table>
+        <div id="patchEmpty" class="empty">Noch nichts gepatcht. Fixture oben auswählen und hinzufügen.</div>
+      </div>
+      <div id="patchMsgs" class="patch-msgs"></div>
+      <footer>
+        <button id="patchOpen">PATCH.BIN öffnen</button>
+        <button id="patchSave">Als Datei speichern</button>
+        <button id="patchRenumber">Neu nummerieren</button>
+        <button id="patchClear" class="danger">Alle entfernen</button>
+        <span class="spacer"></span>
+        <button id="patchDone" class="accent">Fertig</button>
+      </footer>
+    </div>
+  </dialog>
+  <datalist id="paFixtureList"></datalist>
 
   <!-- Import-Bericht -->
   <dialog id="importReport">

@@ -258,6 +258,7 @@ pub fn save_project(ws: &Workspace, path: &str, header_name: String, excluded_ma
         excluded_manufacturers,
         excluded_fixtures,
         extras: ws.extras.clone(),
+        patch: ws.patch.clone(),
     };
     let json = serde_json::to_string_pretty(&p).map_err(|e| e.to_string())?;
     std::fs::write(path, json).map_err(|e| format!("Schreiben fehlgeschlagen: {e}"))
@@ -270,6 +271,7 @@ pub fn load_project(ws: &mut Workspace, path: &str) -> Result<ProjectLoad, Strin
         return Err("Keine Projektdatei des XMT SFL Library Managers".into());
     }
     ws.extras = p.extras.clone();
+    ws.patch = p.patch.clone();
     let mut base_loaded = false;
     let mut base_message = None;
     if let Some(bp) = &p.base_library {
@@ -289,10 +291,82 @@ pub fn load_project(ws: &mut Workspace, path: &str) -> Result<ProjectLoad, Strin
 pub struct XmtExport {
     pub stats: Stats,
     pub backup: Option<String>,
+    pub patch_written: bool,
+    pub patch_backup: Option<String>,
 }
 
 pub fn export_to_xmt(ws: &Workspace, fixtures_dir: &str, opt: &ExportOptions, backup_dir: &std::path::Path) -> Result<XmtExport, String> {
+    export_to_xmt_progress(ws, fixtures_dir, opt, backup_dir, &mut |_| {})
+}
+
+// ---------- Patch ----------
+
+#[derive(Serialize)]
+pub struct PatchCheck {
+    pub errors: Vec<String>,
+    pub warnings: Vec<String>,
+    /// Indizes der Einträge, deren Hersteller/Fixture/Mode nicht in der zu exportierenden Library ist
+    pub missing: Vec<usize>,
+}
+
+/// Prüft den Patch gegen die Library, wie sie mit den Export-Optionen exportiert würde
+pub fn patch_check(ws: &Workspace, entries: &[crate::patch::PatchEntry], opt: &ExportOptions) -> PatchCheck {
+    let (errors, mut warnings) = crate::patch::check(entries);
+    let lib = ws.compose(&opt.header_name, &opt.excluded_manufacturers, &opt.excluded_fixtures);
+    let mut missing = Vec::new();
+    for (i, e) in entries.iter().enumerate() {
+        let found = lib
+            .manufacturers
+            .iter()
+            .find(|(m, _)| *m == e.manufacturer)
+            .and_then(|(_, fx)| fx.iter().find(|f| f.name == e.fixture))
+            .and_then(|f| f.modes.iter().find(|m| m.name == e.mode));
+        match found {
+            None => missing.push(i),
+            Some(m) if m.channels.len() != e.footprint as usize => warnings.push(format!(
+                "#{} {}: Footprint {} im Patch, {} in der Library",
+                e.number, e.fixture, e.footprint, m.channels.len()
+            )),
+            _ => {}
+        }
+    }
+    if !missing.is_empty() {
+        warnings.push(format!("{} Patch-Einträge sind nicht in der exportierten Library – der XMT findet sie nicht", missing.len()));
+    }
+    PatchCheck { errors, warnings, missing }
+}
+
+pub fn patch_import(path: &str) -> Result<Vec<crate::patch::PatchEntry>, String> {
+    crate::patch::read(&std::fs::read(path).map_err(|e| format!("Datei nicht lesbar: {e}"))?)
+}
+
+pub fn patch_export(ws: &Workspace, path: &str) -> Result<(), String> {
+    let data = crate::patch::write(&ws.patch)?;
+    std::fs::write(path, data).map_err(|e| format!("Schreiben fehlgeschlagen: {e}"))
+}
+
+pub fn export_to_xmt_progress(ws: &Workspace, fixtures_dir: &str, opt: &ExportOptions, backup_dir: &std::path::Path, progress: &mut dyn FnMut(crate::xmt::Progress)) -> Result<XmtExport, String> {
+    export_to_xmt_full(ws, fixtures_dir, opt, false, backup_dir, progress)
+}
+
+pub fn export_to_xmt_full(ws: &Workspace, fixtures_dir: &str, opt: &ExportOptions, with_patch: bool, backup_dir: &std::path::Path, progress: &mut dyn FnMut(crate::xmt::Progress)) -> Result<XmtExport, String> {
+    progress(crate::xmt::Progress { phase: "Erstelle Library".into(), done: 0, total: 0 });
     let (bytes, stats) = build(ws, opt)?;
-    let backup = crate::xmt::write_library(std::path::Path::new(fixtures_dir), &bytes, backup_dir, &stamp())?;
-    Ok(XmtExport { stats, backup: backup.map(|p| p.to_string_lossy().into_owned()) })
+    // Patch vorher prüfen, damit nicht nur die Library übertragen wird
+    let patch_bytes = if with_patch && !ws.patch.is_empty() { Some(crate::patch::write(&ws.patch)?) } else { None };
+    let stamp = stamp();
+    let backup = crate::xmt::write_library_progress(std::path::Path::new(fixtures_dir), &bytes, backup_dir, &stamp, progress)?;
+    let mut patch_backup = None;
+    let mut patch_written = false;
+    if let Some(pb) = patch_bytes {
+        progress(crate::xmt::Progress { phase: "Schreibe Patch".into(), done: 0, total: 0 });
+        patch_backup = crate::xmt::write_patch(std::path::Path::new(fixtures_dir), &pb, backup_dir, &stamp)?;
+        patch_written = true;
+    }
+    Ok(XmtExport {
+        stats,
+        backup: backup.map(|p| p.to_string_lossy().into_owned()),
+        patch_written,
+        patch_backup: patch_backup.map(|p| p.to_string_lossy().into_owned()),
+    })
 }

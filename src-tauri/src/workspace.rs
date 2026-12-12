@@ -23,6 +23,9 @@ pub struct Project {
     pub excluded_manufacturers: Vec<String>,
     pub excluded_fixtures: Vec<(String, String)>,
     pub extras: Vec<Extra>,
+    /// Patch für den XMT (PATCH.BIN)
+    #[serde(default)]
+    pub patch: Vec<crate::patch::PatchEntry>,
 }
 
 #[derive(Default)]
@@ -30,6 +33,7 @@ pub struct Workspace {
     pub base: Option<Library>,
     pub base_path: Option<String>,
     pub extras: Vec<Extra>,
+    pub patch: Vec<crate::patch::PatchEntry>,
 }
 
 #[derive(Serialize)]

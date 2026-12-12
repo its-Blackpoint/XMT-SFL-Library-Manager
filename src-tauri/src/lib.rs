@@ -5,6 +5,7 @@ pub mod finder;
 pub mod gdtf;
 pub mod gdtfshare;
 pub mod model;
+pub mod patch;
 pub mod sfl;
 pub mod workspace;
 pub mod xmt;
@@ -98,9 +99,24 @@ async fn find_xmt() -> Result<Vec<xmt::XmtTarget>, String> {
 }
 
 #[tauri::command]
-async fn export_to_xmt(fixtures_dir: String, options: ExportOptions, app: tauri::AppHandle, state: State<'_, AppState>) -> Result<XmtExport, String> {
-    let backup_dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("XMT-Backups");
-    api::export_to_xmt(&state.lock().unwrap(), &fixtures_dir, &options, &backup_dir)
+async fn export_to_xmt(fixtures_dir: String, options: ExportOptions, with_patch: bool, on_progress: tauri::ipc::Channel<xmt::Progress>, app: tauri::AppHandle) -> Result<XmtExport, String> {
+    blocking(app, move |a| {
+        let backup_dir = a.path().app_data_dir().map_err(|e| e.to_string())?.join("XMT-Backups");
+        let ws = a.state::<AppState>();
+        let ws = ws.lock().unwrap();
+        // Höchstens ~20 Meldungen pro Sekunde an die Oberfläche
+        let mut last = std::time::Instant::now() - std::time::Duration::from_secs(1);
+        let mut last_phase = String::new();
+        api::export_to_xmt_full(&ws, &fixtures_dir, &options, with_patch, &backup_dir, &mut |p| {
+            let done = p.total > 0 && p.done >= p.total;
+            if p.phase != last_phase || done || last.elapsed().as_millis() >= 50 {
+                last = std::time::Instant::now();
+                last_phase = p.phase.clone();
+                let _ = on_progress.send(p);
+            }
+        })
+    })
+    .await
 }
 
 // ---------- Fixture Finder (Katalog, GDTF Share, Avolites) ----------
@@ -208,6 +224,28 @@ async fn finder_import(keys: Vec<String>, app: tauri::AppHandle) -> Result<Vec<I
     .await
 }
 
+// ---------- Patch ----------
+
+#[tauri::command]
+fn patch_set(entries: Vec<patch::PatchEntry>, state: State<AppState>) {
+    state.lock().unwrap().patch = entries;
+}
+
+#[tauri::command]
+async fn patch_check(entries: Vec<patch::PatchEntry>, options: ExportOptions, state: State<'_, AppState>) -> Result<PatchCheck, String> {
+    Ok(api::patch_check(&state.lock().unwrap(), &entries, &options))
+}
+
+#[tauri::command]
+fn patch_import(path: String) -> Result<Vec<patch::PatchEntry>, String> {
+    api::patch_import(&path)
+}
+
+#[tauri::command]
+fn patch_export(path: String, state: State<AppState>) -> Result<(), String> {
+    api::patch_export(&state.lock().unwrap(), &path)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -245,7 +283,11 @@ pub fn run() {
             avo_clear,
             finder_search,
             finder_preview,
-            finder_import
+            finder_import,
+            patch_set,
+            patch_check,
+            patch_import,
+            patch_export
         ])
         .run(tauri::generate_context!())
         .expect("Fehler beim Starten der App");
