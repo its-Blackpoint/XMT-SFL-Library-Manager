@@ -216,11 +216,13 @@ impl<'a> View<'a> {
     pub fn mode_count(&self) -> usize {
         self.manufacturers.iter().flat_map(|(_, f)| f.iter()).map(|f| f.modes.len()).sum()
     }
-    /// Sortiert Hersteller nach Bytewert und Fixtures alphabetisch (wie im Swisson-Original)
+    /// Sortiert Hersteller und Fixtures nach Bytewert (strcmp, wie im Swisson-Original).
+    /// Wichtig: Das XMT sucht gepatchte Fixtures beim Laden per Name – bei anderer
+    /// Reihenfolge (z.B. ohne Gross-/Kleinschreibung) findet es sie nicht („?“ im Patch).
     pub fn sort(&mut self) {
         self.manufacturers.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
         for (_, f) in &mut self.manufacturers {
-            f.sort_by_cached_key(|x| x.name.to_lowercase());
+            f.sort_by(|a, b| a.name.as_bytes().cmp(b.name.as_bytes()));
         }
     }
 }

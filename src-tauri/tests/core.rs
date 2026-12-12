@@ -12,6 +12,10 @@ fn roundtrip_and_python_parity() {
     let out = sfl::write(&lib.view()).unwrap();
     let lib2 = sfl::read(&out).unwrap();
     assert_eq!(lib, lib2, "Modell nach Roundtrip verschieden");
+    // Sortierung der App muss exakt die Swisson-Reihenfolge ergeben (XMT sucht Patch-Fixtures per Name)
+    let mut v = lib.view();
+    v.sort();
+    assert!(sfl::write(&v).unwrap() == out, "Sortierung weicht von der Swisson-Reihenfolge ab");
     if let Ok(py) = std::env::var("SFL_PY_ROUNDTRIP") {
         let pyb = std::fs::read(py).unwrap();
         assert_eq!(out.len(), pyb.len(), "Grösse verschieden zu sflio.py");
