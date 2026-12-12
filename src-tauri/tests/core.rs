@@ -1,0 +1,43 @@
+//! Tests gegen echte Dateien. Pfade per Umgebungsvariablen:
+//! SFL_BASE (Swisson LIBRARY.SFL), SFL_PY_ROUNDTRIP (von sflio.py geschriebene Datei), GDTF_DIR (BlenderDMX-Profile)
+use sfl_library_manager_lib::{gdtf, sfl};
+
+#[test]
+fn roundtrip_and_python_parity() {
+    let Ok(base) = std::env::var("SFL_BASE") else { return };
+    let data = std::fs::read(base).unwrap();
+    let lib = sfl::read(&data).unwrap();
+    assert_eq!(lib.fixture_count(), 4388);
+    assert_eq!(lib.mode_count(), 25597);
+    let out = sfl::write(&lib.view()).unwrap();
+    let lib2 = sfl::read(&out).unwrap();
+    assert_eq!(lib, lib2, "Modell nach Roundtrip verschieden");
+    if let Ok(py) = std::env::var("SFL_PY_ROUNDTRIP") {
+        let pyb = std::fs::read(py).unwrap();
+        assert_eq!(out.len(), pyb.len(), "Grösse verschieden zu sflio.py");
+        assert!(out == pyb, "Bytes verschieden zu sflio.py");
+    }
+}
+
+#[test]
+fn gdtf_matches_swisson() {
+    let (Ok(base), Ok(dir)) = (std::env::var("SFL_BASE"), std::env::var("GDTF_DIR")) else { return };
+    let lib = sfl::read(&std::fs::read(base).unwrap()).unwrap();
+    let mut checked = 0;
+    for e in std::fs::read_dir(dir).unwrap() {
+        let p = e.unwrap().path();
+        if p.extension().map(|x| x != "gdtf").unwrap_or(true) {
+            continue;
+        }
+        let imp = gdtf::import_bytes(&std::fs::read(&p).unwrap()).unwrap();
+        let Some(m) = lib.manufacturers.iter().find(|m| m.name == imp.manufacturer) else { continue };
+        let Some(f) = m.fixtures.iter().find(|f| f.name == imp.fixture.name) else { continue };
+        for mo in &imp.fixture.modes {
+            let r = f.modes.iter().find(|x| x.name == mo.name).expect("Mode fehlt");
+            assert_eq!(mo.channels, r.channels, "{} / {}", f.name, mo.name);
+            checked += 1;
+        }
+    }
+    println!("{checked} Modes identisch");
+    assert!(checked > 0);
+}

@@ -1,0 +1,26 @@
+[package]
+name = "sfl-library-manager"
+version = "0.1.0"
+description = "Library Manager für Swisson XMT-500 Fixture-Libraries (LIBRARY.SFL)"
+authors = ["Sergio"]
+edition = "2021"
+
+[lib]
+name = "sfl_library_manager_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+crc32fast = "1"
+roxmltree = "0.20"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[profile.release]
+opt-level = 3
+lto = true

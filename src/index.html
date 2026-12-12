@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SFL Library Manager</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="toolbar">
+    <div class="group">
+      <button id="btnLoadBase" class="primary">Basis-Library laden</button>
+      <button id="btnOpenProject">Projekt öffnen</button>
+      <button id="btnSaveProject">Projekt speichern</button>
+    </div>
+    <div class="group">
+      <button id="btnImport">GDTF importieren</button>
+      <button id="btnNewFixture">Neues Fixture</button>
+    </div>
+    <div class="spacer"></div>
+    <label class="header-name">
+      <span>Library-Name</span>
+      <input id="headerName" maxlength="31" placeholder="z.B. Stagelight 2026-12" />
+      <small id="headerCount">0/31</small>
+    </label>
+    <button id="btnExport" class="accent">LIBRARY.SFL exportieren</button>
+  </header>
+
+  <main>
+    <aside class="tree-pane">
+      <div class="tree-tools">
+        <input id="search" type="search" placeholder="Hersteller oder Fixture suchen …" />
+        <div class="row">
+          <select id="filter">
+            <option value="all">Alle anzeigen</option>
+            <option value="selected">Nur ausgewählte</option>
+            <option value="unselected">Nur abgewählte</option>
+            <option value="extras">Nur eigene / importierte</option>
+          </select>
+          <button id="btnAll" class="small">Alle</button>
+          <button id="btnNone" class="small">Keine</button>
+          <button id="btnCollapse" class="small" title="Alle zuklappen">⊟</button>
+        </div>
+      </div>
+      <div id="tree" class="tree">
+        <div class="empty">Noch keine Library geladen.<br />Lade die <b>LIBRARY.SFL</b> von Swisson als Basis<br />oder starte mit eigenen Fixtures.</div>
+      </div>
+    </aside>
+
+    <section class="detail-pane" id="detail">
+      <div class="empty">Fixture im Baum anklicken, um die Modes und Channels zu sehen.</div>
+    </section>
+  </main>
+
+  <footer class="statusbar">
+    <span id="baseInfo">Keine Basis-Library</span>
+    <span class="spacer"></span>
+    <span id="stats">–</span>
+  </footer>
+
+  <!-- Fixture Builder -->
+  <dialog id="builder">
+    <form method="dialog" class="builder" id="builderForm">
+      <header>
+        <h2 id="builderTitle">Neues Fixture</h2>
+        <button type="button" class="icon" id="builderClose" title="Schliessen">✕</button>
+      </header>
+      <div class="builder-meta">
+        <label>Hersteller<input id="bMfr" list="mfrList" required maxlength="47" /></label>
+        <label>Fixture-Name<input id="bName" required maxlength="95" /></label>
+        <label>RDM Hersteller-ID (hex)<input id="bRdmM" placeholder="z.B. 5253" maxlength="4" /></label>
+        <label>RDM Modell-ID (hex)<input id="bRdmD" placeholder="z.B. 0091" maxlength="4" /></label>
+      </div>
+      <div class="builder-body">
+        <div class="mode-list">
+          <div class="mode-list-head">
+            <b>Modes</b>
+            <span>
+              <button type="button" class="small" id="bModeAdd" title="Mode hinzufügen">＋</button>
+              <button type="button" class="small" id="bModeDup" title="Mode duplizieren">⧉</button>
+              <button type="button" class="small" id="bModeDel" title="Mode löschen">－</button>
+            </span>
+          </div>
+          <ul id="bModes"></ul>
+        </div>
+        <div class="mode-edit">
+          <div class="mode-edit-head">
+            <label>Mode-Name<input id="bModeName" /></label>
+            <label class="narrow">RDM-Personality<input id="bPers" type="number" min="0" max="65535" /></label>
+            <div class="footprint" id="bFootprint">0 Channels</div>
+          </div>
+          <table class="chan-edit">
+            <thead><tr><th>DMX</th><th>Attribut</th><th>Auflösung</th><th>Ranges <small>(eine pro Zeile: <code>von-bis Name</code>)</small></th><th></th></tr></thead>
+            <tbody id="bChannels"></tbody>
+          </table>
+          <button type="button" id="bChanAdd">＋ Channel</button>
+        </div>
+      </div>
+      <footer>
+        <span id="builderMsg" class="msg"></span>
+        <span class="spacer"></span>
+        <button type="button" id="builderCancel">Abbrechen</button>
+        <button type="submit" class="accent" id="builderSave">Speichern</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- Import-Bericht -->
+  <dialog id="importReport">
+    <div class="report">
+      <h2>GDTF-Import</h2>
+      <div id="importList"></div>
+      <footer><span class="spacer"></span><button id="importClose" class="accent">OK</button></footer>
+    </div>
+  </dialog>
+
+  <datalist id="mfrList"></datalist>
+  <datalist id="attrList"></datalist>
+
+  <script src="main.js"></script>
+</body>
+</html>

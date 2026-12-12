@@ -1,0 +1,90 @@
+//! Entwicklungs-Server: liefert das Frontend aus ../src und beantwortet POST /invoke/<command>
+//! mit derselben Logik wie die Tauri-App. Für UI-Tests im Browser (mit gemocktem window.__TAURI__).
+//! Start: cargo run --example devserver -- 8765
+use serde_json::{json, Value};
+use sfl_library_manager_lib::{api, workspace::Workspace};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpListener;
+
+fn s(v: &Value, k: &str) -> String {
+    v.get(k).and_then(|x| x.as_str()).unwrap_or_default().to_string()
+}
+fn dispatch(ws: &mut Workspace, cmd: &str, a: Value) -> Result<Value, String> {
+    let to = |r: Result<Value, serde_json::Error>| r.map_err(|e| e.to_string());
+    match cmd {
+        "load_base" => to(serde_json::to_value(api::load_base(ws, &s(&a, "path"))?)),
+        "get_tree" => to(serde_json::to_value(ws.tree())),
+        "get_attrs" => to(serde_json::to_value(ws.attrs())),
+        "get_fixture" => to(serde_json::to_value(api::get_fixture(ws, &s(&a, "manufacturer"), &s(&a, "name"))?)),
+        "import_gdtf" => {
+            let paths: Vec<String> = serde_json::from_value(a["paths"].clone()).map_err(|e| e.to_string())?;
+            to(serde_json::to_value(api::import_gdtf(ws, &paths)))
+        }
+        "save_fixture" => {
+            let original = serde_json::from_value(a["original"].clone()).map_err(|e| e.to_string())?;
+            let fixture = serde_json::from_value(a["fixture"].clone()).map_err(|e| e.to_string())?;
+            to(serde_json::to_value(api::save_fixture(ws, original, &s(&a, "manufacturer"), fixture)?))
+        }
+        "delete_extra" => to(serde_json::to_value(api::delete_extra(ws, &s(&a, "manufacturer"), &s(&a, "name")))),
+        "stats" => {
+            let o = serde_json::from_value(a["options"].clone()).map_err(|e| e.to_string())?;
+            to(serde_json::to_value(api::build(ws, &o)?.1))
+        }
+        "export_library" => {
+            let o = serde_json::from_value(a["options"].clone()).map_err(|e| e.to_string())?;
+            to(serde_json::to_value(api::export_library(ws, &s(&a, "path"), &o)?))
+        }
+        "save_project" => {
+            let em = serde_json::from_value(a["excludedManufacturers"].clone()).map_err(|e| e.to_string())?;
+            let ef = serde_json::from_value(a["excludedFixtures"].clone()).map_err(|e| e.to_string())?;
+            api::save_project(ws, &s(&a, "path"), s(&a, "headerName"), em, ef)?;
+            Ok(Value::Null)
+        }
+        "load_project" => to(serde_json::to_value(api::load_project(ws, &s(&a, "path"))?)),
+        _ => Err(format!("unbekanntes Command {cmd}")),
+    }
+}
+
+fn main() {
+    let port = std::env::args().nth(1).unwrap_or("8765".into());
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../src");
+    let listener = TcpListener::bind(format!("127.0.0.1:{port}")).unwrap();
+    let mut ws = Workspace::default();
+    println!("http://127.0.0.1:{port}");
+    for stream in listener.incoming() {
+        let mut stream = stream.unwrap();
+        let mut rd = BufReader::new(stream.try_clone().unwrap());
+        let mut line = String::new();
+        if rd.read_line(&mut line).is_err() { continue; }
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        if parts.len() < 2 { continue; }
+        let (method, path) = (parts[0].to_string(), parts[1].to_string());
+        let mut len = 0usize;
+        loop {
+            let mut h = String::new();
+            rd.read_line(&mut h).unwrap();
+            if h.trim().is_empty() { break; }
+            if let Some(v) = h.to_lowercase().strip_prefix("content-length:") { len = v.trim().parse().unwrap_or(0); }
+        }
+        let mut body = vec![0; len];
+        rd.read_exact(&mut body).unwrap();
+        let (status, ctype, out): (&str, &str, Vec<u8>) = if method == "POST" && path.starts_with("/invoke/") {
+            let args: Value = serde_json::from_slice(&body).unwrap_or(json!({}));
+            match dispatch(&mut ws, &path[8..], args) {
+                Ok(v) => ("200 OK", "application/json", serde_json::to_vec(&json!({"ok": v})).unwrap()),
+                Err(e) => ("200 OK", "application/json", serde_json::to_vec(&json!({"err": e})).unwrap()),
+            }
+        } else {
+            let p = if path == "/" { "index.html".to_string() } else { path.trim_start_matches('/').to_string() };
+            match std::fs::read(root.join(&p)) {
+                Ok(b) => {
+                    let ct = if p.ends_with(".js") { "text/javascript" } else if p.ends_with(".css") { "text/css" } else { "text/html; charset=utf-8" };
+                    ("200 OK", ct, b)
+                }
+                Err(_) => ("404 Not Found", "text/plain", b"not found".to_vec()),
+            }
+        };
+        let _ = write!(stream, "HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", out.len());
+        let _ = stream.write_all(&out);
+    }
+}
