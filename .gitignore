@@ -4,3 +4,4 @@ src-tauri/gen/
 .DS_Store
 *.SFL
 *.sfl
+src-tauri/binaries/

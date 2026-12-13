@@ -69,10 +69,24 @@ pub fn avo_set_folder(src: &Sources, folder: &str, data_dir: Option<&Path>) -> R
     Ok(info)
 }
 
+/// Ordner im App-Datenordner, in den der Titan-Installer entpackt wird
+pub const AVO_EXTRACT_DIR: &str = "avolites-library";
+
+/// Titan-Fixture-Library-Installer (.exe) mit 7-Zip entpacken und einlesen
+pub fn avo_from_installer(src: &Sources, installer: &str, data_dir: Option<&Path>) -> Result<AvoInfo, String> {
+    let base = data_dir
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| std::env::temp_dir().join("xmt-sfl-library-manager"));
+    let (folder, _) = crate::sevenzip::extract_titan_d4(Path::new(installer), &base.join(AVO_EXTRACT_DIR))?;
+    avo_set_folder(src, &folder.to_string_lossy(), data_dir)
+}
+
 pub fn avo_clear(src: &Sources, data_dir: Option<&Path>) {
     *src.avo.lock().unwrap() = None;
     if let Some(d) = data_dir {
         let _ = std::fs::remove_file(d.join("avolites-index.json"));
+        // Vom Installer entpackte Dateien gehören der App → mit entfernen
+        let _ = std::fs::remove_dir_all(d.join(AVO_EXTRACT_DIR));
     }
 }
 

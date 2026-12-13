@@ -299,7 +299,7 @@ pub struct XmtExport {
     pub patch_backup: Option<String>,
 }
 
-pub fn export_to_xmt(ws: &Workspace, fixtures_dir: &str, opt: &ExportOptions, backup_dir: &std::path::Path) -> Result<XmtExport, String> {
+pub fn export_to_xmt(ws: &Workspace, fixtures_dir: &str, opt: &ExportOptions, backup_dir: Option<&std::path::Path>) -> Result<XmtExport, String> {
     export_to_xmt_progress(ws, fixtures_dir, opt, backup_dir, &mut |_| {})
 }
 
@@ -349,11 +349,11 @@ pub fn patch_export(ws: &Workspace, path: &str) -> Result<(), String> {
     std::fs::write(path, data).map_err(|e| crate::tr!("Schreiben fehlgeschlagen: {e}", "Writing failed: {e}"))
 }
 
-pub fn export_to_xmt_progress(ws: &Workspace, fixtures_dir: &str, opt: &ExportOptions, backup_dir: &std::path::Path, progress: &mut dyn FnMut(crate::xmt::Progress)) -> Result<XmtExport, String> {
+pub fn export_to_xmt_progress(ws: &Workspace, fixtures_dir: &str, opt: &ExportOptions, backup_dir: Option<&std::path::Path>, progress: &mut dyn FnMut(crate::xmt::Progress)) -> Result<XmtExport, String> {
     export_to_xmt_full(ws, fixtures_dir, opt, false, backup_dir, progress)
 }
 
-pub fn export_to_xmt_full(ws: &Workspace, fixtures_dir: &str, opt: &ExportOptions, with_patch: bool, backup_dir: &std::path::Path, progress: &mut dyn FnMut(crate::xmt::Progress)) -> Result<XmtExport, String> {
+pub fn export_to_xmt_full(ws: &Workspace, fixtures_dir: &str, opt: &ExportOptions, with_patch: bool, backup_dir: Option<&std::path::Path>, progress: &mut dyn FnMut(crate::xmt::Progress)) -> Result<XmtExport, String> {
     progress(crate::xmt::Progress { phase: "Erstelle Library".into(), done: 0, total: 0 });
     let (bytes, stats) = build(ws, opt)?;
     // Patch vorher prüfen, damit nicht nur die Library übertragen wird

@@ -5,6 +5,8 @@ pub mod finder;
 pub mod gdtf;
 pub mod gdtfshare;
 pub mod i18n;
+pub mod settings;
+pub mod sevenzip;
 pub mod model;
 pub mod patch;
 pub mod sfl;
@@ -102,13 +104,14 @@ async fn find_xmt() -> Result<Vec<xmt::XmtTarget>, String> {
 #[tauri::command]
 async fn export_to_xmt(fixtures_dir: String, options: ExportOptions, with_patch: bool, on_progress: tauri::ipc::Channel<xmt::Progress>, app: tauri::AppHandle) -> Result<XmtExport, String> {
     blocking(app, move |a| {
-        let backup_dir = a.path().app_data_dir().map_err(|e| e.to_string())?.join("XMT-Backups");
+        let data = a.path().app_data_dir().map_err(|e| e.to_string())?;
+        let backup_dir = settings::effective_backup_dir(&data, &settings::load(&data));
         let ws = a.state::<AppState>();
         let ws = ws.lock().unwrap();
         // Höchstens ~20 Meldungen pro Sekunde an die Oberfläche
         let mut last = std::time::Instant::now() - std::time::Duration::from_secs(1);
         let mut last_phase = String::new();
-        api::export_to_xmt_full(&ws, &fixtures_dir, &options, with_patch, &backup_dir, &mut |p| {
+        api::export_to_xmt_full(&ws, &fixtures_dir, &options, with_patch, backup_dir.as_deref(), &mut |p| {
             let done = p.total > 0 && p.done >= p.total;
             if p.phase != last_phase || done || last.elapsed().as_millis() >= 50 {
                 last = std::time::Instant::now();
@@ -118,6 +121,21 @@ async fn export_to_xmt(fixtures_dir: String, options: ExportOptions, with_patch:
         })
     })
     .await
+}
+
+// ---------- Einstellungen ----------
+
+#[tauri::command]
+fn get_settings(app: tauri::AppHandle) -> Result<settings::SettingsView, String> {
+    let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    Ok(settings::view(&data))
+}
+
+#[tauri::command]
+fn set_settings(settings: settings::Settings, app: tauri::AppHandle) -> Result<settings::SettingsView, String> {
+    let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    settings::save(&data, &settings)?;
+    Ok(settings::view(&data))
 }
 
 // ---------- Fixture Finder (Katalog, GDTF Share, Avolites) ----------
@@ -189,6 +207,11 @@ async fn share_logout(forget: bool, app: tauri::AppHandle) -> Result<gdtfshare::
 #[tauri::command]
 async fn avo_set_folder(path: String, app: tauri::AppHandle) -> Result<finder::AvoInfo, String> {
     blocking(app, move |a| finder::avo_set_folder(&a.state::<finder::Sources>(), &path, data_dir(a).as_deref())).await
+}
+
+#[tauri::command]
+async fn avo_from_installer(path: String, app: tauri::AppHandle) -> Result<finder::AvoInfo, String> {
+    blocking(app, move |a| finder::avo_from_installer(&a.state::<finder::Sources>(), &path, data_dir(a).as_deref())).await
 }
 
 #[tauri::command]
@@ -286,11 +309,14 @@ pub fn run() {
             share_refresh,
             share_logout,
             avo_set_folder,
+            avo_from_installer,
             avo_clear,
             finder_search,
             finder_preview,
             finder_import,
             set_language,
+            get_settings,
+            set_settings,
             patch_set,
             patch_check,
             patch_import,

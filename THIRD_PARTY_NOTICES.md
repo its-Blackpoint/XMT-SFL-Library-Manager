@@ -30,7 +30,16 @@ cargo run --release --example build_catalog -- \
 Fixtures from GDTF Share are loaded at runtime through the public API with the user's own account
 and are not distributed with the app. Powered by GDTF – https://gdtf-share.com
 
+## 7-Zip
+The app ships the official 7-Zip console program (`7zz`, on Windows `7z.exe` + `7z.dll`) from
+https://www.7-zip.org / https://github.com/ip7z/7zip, unchanged. It is only used to extract the
+`.d4` files from the Titan Fixture Library installer.
+- Copyright (C) 1999-2026 Igor Pavlov
+- License: GNU LGPL (most of the code), GNU LGPL with unRAR license restriction (some code),
+  BSD 3-clause and BSD 2-clause (some code). The full license text is included in the app
+  (`licenses/7-Zip-License.txt`) and is downloaded together with 7-Zip by `tools/fetch-7zip.sh` / `.ps1`.
+
 ## Avolites
-Avolites personalities (.d4) are only read from a library folder on the user's computer and are not
-distributed with the app. The description of the d4 structure is based on the Avolites importer of
+Avolites personalities (.d4) are only read from the Titan Fixture Library installer or a library folder
+that the user provides on their own computer, and are not distributed with the app. The description of the d4 structure is based on the Avolites importer of
 QLC+ (engine/src/avolitesd4parser.cpp, Apache License 2.0); the implementation here is independent.

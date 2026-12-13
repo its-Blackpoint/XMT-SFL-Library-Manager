@@ -1,0 +1,8 @@
+{
+  "bundle": {
+    "resources": {
+      "binaries/7-Zip-License.txt": "licenses/7-Zip-License.txt",
+      "binaries/7z.dll": "7z.dll"
+    }
+  }
+}

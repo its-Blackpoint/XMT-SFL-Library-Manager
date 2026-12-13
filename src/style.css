@@ -229,3 +229,6 @@ label.check { flex-direction: row; align-items: center; gap: 8px; color: var(--t
 .statusbar { align-items: center; }
 .statusbar .lang { display: flex; flex-direction: row; align-items: center; gap: 4px; margin: 0; }
 .statusbar .lang select { background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; font-size: 12px; padding: 1px 4px; }
+.backup-opt { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.backup-opt .backup-dir { display: flex; align-items: center; gap: 6px; margin: 6px 0 0 24px; }
+.backup-opt .path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }

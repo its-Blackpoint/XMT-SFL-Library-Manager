@@ -111,7 +111,7 @@ fn xmt_write_progress() {
     std::fs::write(fx.join("LIBRARY.SFL"), vec![7u8; 700_000]).unwrap();
     let data: Vec<u8> = (0..1_500_000u32).map(|i| (i % 251) as u8).collect();
     let mut phases: Vec<(String, u64, u64)> = Vec::new();
-    let backup = xmt::write_library_progress(&fx, &data, &bk, "t", &mut |p| phases.push((p.phase, p.done, p.total))).unwrap();
+    let backup = xmt::write_library_progress(&fx, &data, Some(&bk), "t", &mut |p| phases.push((p.phase, p.done, p.total))).unwrap();
     assert!(backup.is_some());
     assert_eq!(std::fs::read(fx.join("LIBRARY.SFL")).unwrap(), data);
     assert_eq!(std::fs::read(backup.unwrap()).unwrap().len(), 700_000);
@@ -122,6 +122,12 @@ fn xmt_write_progress() {
     let last_write = phases.iter().filter(|p| p.0 == "Schreibe auf den XMT").last().unwrap();
     assert_eq!((last_write.1, last_write.2), (1_500_000, 1_500_000));
     println!("{} Fortschrittsmeldungen", phases.len());
+    // Ohne Backup-Ordner (Einstellung „Backup“ aus): kein Backup, Library trotzdem geschrieben
+    let data2: Vec<u8> = vec![3u8; 10_000];
+    let none = xmt::write_library_progress(&fx, &data2, None, "t2", &mut |_| {}).unwrap();
+    assert!(none.is_none());
+    assert!(!bk.join("LIBRARY_t2.SFL").exists());
+    assert_eq!(std::fs::read(fx.join("LIBRARY.SFL")).unwrap(), data2);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -135,4 +141,21 @@ fn patch_roundtrip() {
     assert_eq!(entries.len(), 3);
     assert_eq!((entries[1].fixture.as_str(), entries[1].mode.as_str(), entries[1].address, entries[1].footprint), ("Yara", "11ch - Stage", 81, 11));
     assert_eq!(patch::write(&entries).unwrap(), data);
+}
+
+/// Titan-Installer (NSIS) mit 7-Zip entpacken und einlesen (SFL_7ZZ + TITAN_EXE)
+#[test]
+fn avolites_installer() {
+    use sfl_library_manager_lib::{finder, sevenzip};
+    let (Ok(_), Ok(exe)) = (std::env::var("SFL_7ZZ"), std::env::var("TITAN_EXE")) else { return };
+    let out = std::env::temp_dir().join(format!("titan-test-{}", std::process::id()));
+    let (dir, n) = sevenzip::extract_titan_d4(std::path::Path::new(&exe), &out).unwrap();
+    let files: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().collect();
+    assert_eq!(files.len(), n, "alle .d4 entpackt");
+    assert!(files.iter().all(|f| f.file_name().to_string_lossy().ends_with(".d4")), "nur .d4");
+    let src = finder::Sources::new(None);
+    let info = finder::avo_set_folder(&src, &dir.to_string_lossy(), None).unwrap();
+    assert!(info.count > 0);
+    println!("{n} .d4 entpackt, {} Fixtures eingelesen", info.count);
+    std::fs::remove_dir_all(&out).unwrap();
 }

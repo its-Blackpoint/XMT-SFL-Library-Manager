@@ -2,6 +2,7 @@
 //! mit derselben Logik wie die Tauri-App. Für UI-Tests im Browser (mit gemocktem window.__TAURI__).
 //! Start: cargo run --example devserver -- 8765
 use serde_json::{json, Value};
+use sfl_library_manager_lib::settings;
 use sfl_library_manager_lib::{api, finder, gdtfshare, workspace::Workspace};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
@@ -54,9 +55,17 @@ fn dispatch(ws: &mut Workspace, src: &finder::Sources, cmd: &str, a: Value) -> R
         "find_xmt" => to(serde_json::to_value(sfl_library_manager_lib::xmt::find_targets())),
         "export_to_xmt" => {
             let o = serde_json::from_value(a["options"].clone()).map_err(|e| e.to_string())?;
-            let bd = std::env::temp_dir().join("sfl-devserver-backups");
+            let data = std::env::temp_dir().join("sfl-devserver-data");
+            let bd = settings::effective_backup_dir(&data, &settings::load(&data));
             let wp = a.get("withPatch").and_then(|v| v.as_bool()).unwrap_or(false);
-            to(serde_json::to_value(api::export_to_xmt_full(ws, &s(&a, "fixturesDir"), &o, wp, &bd, &mut |_| {})?))
+            to(serde_json::to_value(api::export_to_xmt_full(ws, &s(&a, "fixturesDir"), &o, wp, bd.as_deref(), &mut |_| {})?))
+        }
+        "get_settings" => to(serde_json::to_value(settings::view(&std::env::temp_dir().join("sfl-devserver-data")))),
+        "set_settings" => {
+            let data = std::env::temp_dir().join("sfl-devserver-data");
+            let st: settings::Settings = serde_json::from_value(a["settings"].clone()).map_err(|e| e.to_string())?;
+            settings::save(&data, &st)?;
+            to(serde_json::to_value(settings::view(&data)))
         }
         "set_language" => {
             sfl_library_manager_lib::i18n::set(&s(&a, "lang"));
@@ -95,6 +104,7 @@ fn dispatch(ws: &mut Workspace, src: &finder::Sources, cmd: &str, a: Value) -> R
             to(serde_json::to_value(sh.status()))
         }
         "avo_set_folder" => to(serde_json::to_value(finder::avo_set_folder(src, &s(&a, "path"), None)?)),
+        "avo_from_installer" => to(serde_json::to_value(finder::avo_from_installer(src, &s(&a, "path"), Some(&std::env::temp_dir().join("sfl-devserver-data")))?)),
         "avo_clear" => {
             finder::avo_clear(src, None);
             Ok(Value::Null)

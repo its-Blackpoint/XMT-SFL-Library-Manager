@@ -92,7 +92,7 @@ pub fn find_targets() -> Vec<XmtTarget> {
 
 /// Schreibt den Patch als PATCH/PATCH.BIN neben den FIXTURES-Ordner (Ordner wird bei Bedarf angelegt).
 /// Eine bestehende PATCH.BIN wird vorher nach `backup_dir` kopiert. Kontrolle durch Zurücklesen.
-pub fn write_patch(fixtures_dir: &Path, data: &[u8], backup_dir: &Path, stamp: &str) -> Result<Option<PathBuf>, String> {
+pub fn write_patch(fixtures_dir: &Path, data: &[u8], backup_dir: Option<&Path>, stamp: &str) -> Result<Option<PathBuf>, String> {
     let root = fixtures_dir.parent().ok_or_else(|| crate::tr!("Laufwerk des XMT nicht bestimmbar", "Cannot determine the XMT drive"))?;
     let dir = std::fs::read_dir(root)
         .map_err(|e| crate::tr!("Laufwerk nicht lesbar: {e}", "Drive not readable: {e}"))?
@@ -107,9 +107,13 @@ pub fn write_patch(fixtures_dir: &Path, data: &[u8], backup_dir: &Path, stamp: &
     let mut backup = None;
     let target = match existing {
         Some(p) => {
-            std::fs::create_dir_all(backup_dir).map_err(|e| crate::tr!("Backup-Ordner nicht anlegbar: {e}", "Cannot create backup folder: {e}"))?;
-            let b = backup_dir.join(format!("PATCH_{stamp}.BIN"));
-            std::fs::copy(&p, &b).map_err(|e| crate::tr!("Backup des bestehenden Patches fehlgeschlagen: {e}", "Backup of the existing patch failed: {e}"))?;
+            // Backup nur, wenn ein Backup-Ordner gesetzt ist (Einstellung „Backup“ aus → None)
+            if let Some(backup_dir) = backup_dir {
+                std::fs::create_dir_all(backup_dir).map_err(|e| crate::tr!("Backup-Ordner nicht anlegbar: {e}", "Cannot create backup folder: {e}"))?;
+                let b = backup_dir.join(format!("PATCH_{stamp}.BIN"));
+                std::fs::copy(&p, &b).map_err(|e| crate::tr!("Backup des bestehenden Patches fehlgeschlagen: {e}", "Backup of the existing patch failed: {e}"))?;
+                backup = Some(b);
+            }
             if let Ok(meta) = std::fs::metadata(&p) {
                 let mut perm = meta.permissions();
                 if perm.readonly() {
@@ -118,7 +122,6 @@ pub fn write_patch(fixtures_dir: &Path, data: &[u8], backup_dir: &Path, stamp: &
                     let _ = std::fs::set_permissions(&p, perm);
                 }
             }
-            backup = Some(b);
             p
         }
         None => dir.join("PATCH.BIN"),
@@ -147,12 +150,12 @@ const CHUNK: usize = 256 * 1024;
 
 /// Schreibt `data` als LIBRARY.SFL in `fixtures_dir`. Eine bestehende Datei wird vorher nach
 /// `backup_dir` kopiert. Gibt den Backup-Pfad zurück. Prüft die geschriebene Datei durch Zurücklesen.
-pub fn write_library(fixtures_dir: &Path, data: &[u8], backup_dir: &Path, stamp: &str) -> Result<Option<PathBuf>, String> {
+pub fn write_library(fixtures_dir: &Path, data: &[u8], backup_dir: Option<&Path>, stamp: &str) -> Result<Option<PathBuf>, String> {
     write_library_progress(fixtures_dir, data, backup_dir, stamp, &mut |_| {})
 }
 
 /// Wie `write_library`, meldet aber den Fortschritt (Backup, Schreiben, Abschliessen, Kontrolle)
-pub fn write_library_progress(fixtures_dir: &Path, data: &[u8], backup_dir: &Path, stamp: &str, progress: &mut dyn FnMut(Progress)) -> Result<Option<PathBuf>, String> {
+pub fn write_library_progress(fixtures_dir: &Path, data: &[u8], backup_dir: Option<&Path>, stamp: &str, progress: &mut dyn FnMut(Progress)) -> Result<Option<PathBuf>, String> {
     use std::io::{Read, Write};
     let mut report = |phase: &str, done: u64, total: u64| progress(Progress { phase: phase.into(), done, total });
     if !fixtures_dir.is_dir() {
@@ -161,27 +164,30 @@ pub fn write_library_progress(fixtures_dir: &Path, data: &[u8], backup_dir: &Pat
     let mut backup = None;
     let target = match library_file(fixtures_dir) {
         Some(existing) => {
-            std::fs::create_dir_all(backup_dir).map_err(|e| crate::tr!("Backup-Ordner nicht anlegbar: {e}", "Cannot create backup folder: {e}"))?;
-            let b = backup_dir.join(format!("LIBRARY_{stamp}.SFL"));
-            // Backup in Blöcken kopieren (vom XMT lesen kann langsam sein)
-            let total = std::fs::metadata(&existing).map(|m| m.len()).unwrap_or(0);
-            let err = |e: std::io::Error| crate::tr!("Backup der bestehenden Library fehlgeschlagen: {e}", "Backup of the existing library failed: {e}");
-            let mut src = std::fs::File::open(&existing).map_err(err)?;
-            let mut dst = std::fs::File::create(&b).map_err(err)?;
-            let mut buf = vec![0u8; CHUNK];
-            let mut done = 0u64;
-            report(&crate::tr!("Sichere bisherige Library", "Backing up previous library"), 0, total);
-            loop {
-                let n = src.read(&mut buf).map_err(err)?;
-                if n == 0 {
-                    break;
+            // Backup nur, wenn ein Backup-Ordner gesetzt ist (Einstellung „Backup“ aus → None)
+            if let Some(backup_dir) = backup_dir {
+                std::fs::create_dir_all(backup_dir).map_err(|e| crate::tr!("Backup-Ordner nicht anlegbar: {e}", "Cannot create backup folder: {e}"))?;
+                let b = backup_dir.join(format!("LIBRARY_{stamp}.SFL"));
+                // Backup in Blöcken kopieren (vom XMT lesen kann langsam sein)
+                let total = std::fs::metadata(&existing).map(|m| m.len()).unwrap_or(0);
+                let err = |e: std::io::Error| crate::tr!("Backup der bestehenden Library fehlgeschlagen: {e}", "Backup of the existing library failed: {e}");
+                let mut src = std::fs::File::open(&existing).map_err(err)?;
+                let mut dst = std::fs::File::create(&b).map_err(err)?;
+                let mut buf = vec![0u8; CHUNK];
+                let mut done = 0u64;
+                report(&crate::tr!("Sichere bisherige Library", "Backing up previous library"), 0, total);
+                loop {
+                    let n = src.read(&mut buf).map_err(err)?;
+                    if n == 0 {
+                        break;
+                    }
+                    dst.write_all(&buf[..n]).map_err(err)?;
+                    done += n as u64;
+                    report(&crate::tr!("Sichere bisherige Library", "Backing up previous library"), done, total);
                 }
-                dst.write_all(&buf[..n]).map_err(err)?;
-                done += n as u64;
-                report(&crate::tr!("Sichere bisherige Library", "Backing up previous library"), done, total);
+                dst.flush().map_err(err)?;
+                backup = Some(b);
             }
-            dst.flush().map_err(err)?;
-            backup = Some(b);
             // Schreibschutz (z.B. FAT-Attribut) entfernen, sonst schlägt das Überschreiben fehl
             if let Ok(meta) = std::fs::metadata(&existing) {
                 let mut perm = meta.permissions();
@@ -215,7 +221,7 @@ pub fn write_library_progress(fixtures_dir: &Path, data: &[u8], backup_dir: &Pat
     let mut f = std::fs::File::open(&target).map_err(err)?;
     let mut buf = vec![0u8; CHUNK];
     let mut pos = 0usize;
-    report("Kontrolliere", 0, total);
+    report(&crate::tr!("Kontrolliere", "Verifying"), 0, total);
     loop {
         let n = f.read(&mut buf).map_err(err)?;
         if n == 0 {
@@ -225,7 +231,7 @@ pub fn write_library_progress(fixtures_dir: &Path, data: &[u8], backup_dir: &Pat
             return Err(crate::tr!("Kontrolle fehlgeschlagen: Datei auf dem XMT weicht ab. Bitte erneut übertragen.", "Verification failed: the file on the XMT differs. Please transfer again."));
         }
         pos += n;
-        report("Kontrolliere", pos as u64, total);
+        report(&crate::tr!("Kontrolliere", "Verifying"), pos as u64, total);
     }
     if pos != data.len() {
         return Err(crate::tr!("Kontrolle fehlgeschlagen: Datei auf dem XMT ist unvollständig. Bitte erneut übertragen.", "Verification failed: the file on the XMT is incomplete. Please transfer again."));

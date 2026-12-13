@@ -387,11 +387,14 @@ function renderSourceBar() {
        <button class="small" id="shareRefresh">${t("Aktualisieren")}</button>
        <button class="small" id="shareLogout">${t("Abmelden")}</button>`
     : `<b>GDTF Share</b> ${t("nicht angemeldet")} <button class="small accent" id="shareLoginBtn">${t("Anmelden")}</button>`;
+  // Avolites: Titan-Installer (.exe) direkt wählen – die App entpackt ihn mit 7-Zip; alternativ entpackter Ordner
+  const avoButtons = `<button class="small${i.avo ? "" : " accent"}" id="avoInstaller" title="${t("TitanFixtureLibrary….exe von personalities.avolites.com – die App entpackt nur die Personalities (.d4)")}">${i.avo ? t("Neue Version (.exe) …") : t("Titan-Installer (.exe) wählen …")}</button>
+       <button class="small" id="avoPick" title="${t("Ordner mit bereits entpackten .d4-Dateien")}">${t("Ordner …")}</button>`;
   $("srcAvo").innerHTML = i.avo
     ? `<b>Avolites</b> ${i.avo.count} Fixtures <span class="muted" title="${esc(i.avo.folder)}">${t("(eingelesen {d})", { d: esc(i.avo.created) })}</span>
-       <button class="small" id="avoPick">${t("Neu einlesen")}</button>
+       ${avoButtons}
        <button class="small" id="avoClear">${t("Entfernen")}</button>`
-    : `<b>Avolites</b> ${t("keine Library")} <button class="small" id="avoPick">${t("Library-Ordner wählen")}</button>`;
+    : `<b>Avolites</b> ${t("keine Library")} ${avoButtons}`;
   $("shareLoginBtn") && ($("shareLoginBtn").onclick = () => $("shareLogin").showModal());
   $("shareRefresh") && ($("shareRefresh").onclick = async () => {
     setShareBusy(t("Lade Liste …"));
@@ -405,18 +408,27 @@ function renderSourceBar() {
     await refreshFinderInfo();
     runFinderSearch();
   });
-  $("avoPick").onclick = async () => {
-    const folder = await dialog.open({ directory: true, multiple: false, title: t("Ordner mit der entpackten Titan Fixture Library wählen") });
-    if (!folder) return;
-    $("srcAvo").innerHTML = `<span class="spin"></span> ${t("Lese Avolites-Library ein … (bei rund 20 000 Dateien kann das eine Weile dauern)")}`;
+  // Einlesen (Ordner oder Installer) mit Wartehinweis und Ergebnis-/Fehlermeldung
+  const avoLoad = async (busyText, cmd, args) => {
+    $("srcAvo").innerHTML = `<span class="spin"></span> ${busyText}`;
     try {
-      const r = await invoke("avo_set_folder", { path: folder });
+      const r = await invoke(cmd, args);
       if (r.errors) dialog.message(t("{n} Fixtures eingelesen, {e} Dateien konnten nicht gelesen werden.", { n: r.count, e: r.errors }), { title: "Avolites", kind: "info" });
     } catch (e) {
       dialog.message(String(e), { title: "Avolites", kind: "error" });
     }
     await refreshFinderInfo();
     runFinderSearch();
+  };
+  $("avoInstaller").onclick = async () => {
+    const exe = await dialog.open({ multiple: false, title: t("Installer der Titan Fixture Library wählen"), filters: [{ name: "Titan Fixture Library", extensions: ["exe"] }] });
+    if (!exe) return;
+    await avoLoad(t("Entpacke den Titan-Installer und lese die Personalities ein … (kann ein paar Minuten dauern)"), "avo_from_installer", { path: exe });
+  };
+  $("avoPick").onclick = async () => {
+    const folder = await dialog.open({ directory: true, multiple: false, title: t("Ordner mit der entpackten Titan Fixture Library wählen") });
+    if (!folder) return;
+    await avoLoad(t("Lese Avolites-Library ein … (bei rund 20 000 Dateien kann das eine Weile dauern)"), "avo_set_folder", { path: folder });
   };
   $("avoClear") && ($("avoClear").onclick = async () => {
     await invoke("avo_clear");
@@ -643,18 +655,54 @@ async function searchXmt() {
       <p class="hint">${t("Erkannt wird ein Laufwerk mit einem Ordner <b>FIXTURES</b>.")}</p>`;
     return;
   }
+  try {
+    xmtSettings = await invoke("get_settings");
+  } catch (e) {
+    xmtSettings = { backup_enabled: true, backup_dir: null, default_backup_dir: "" };
+  }
   $("xmtBody").innerHTML = xmtTargets.map((t, i) => `<label class="target">
       <input type="radio" name="xmtTarget" value="${i}" ${i === 0 ? "checked" : ""}>
       <span><b>${esc(t.volume)}</b>
         <small>${esc(t.fixtures_dir)}</small>
         <small>${t.existing_bytes != null
-          ? tr("Vorhandene Library: {name} ({size}) – wird vorher auf dem Computer gesichert", { name: esc(t.existing_name || tr("ohne Namen")), size: fmtBytes(t.existing_bytes) })
+          ? tr("Vorhandene Library: {name} ({size})", { name: esc(t.existing_name || tr("ohne Namen")), size: fmtBytes(t.existing_bytes) })
           : tr("Noch keine LIBRARY.SFL vorhanden")}</small></span>
     </label>`).join("") + `<p class="hint">${tr("Neue Library: „{name}“", { name: esc($("headerName").value || tr("ohne Namen")) })} · ${$("stats").textContent}</p>`
     + (state.patch.length
-      ? `<label class="check"><input type="checkbox" id="xmtWithPatch" checked> ${tr("Patch mitübertragen ({n} Fixtures → PATCH/PATCH.BIN, bestehender Patch wird gesichert)", { n: state.patch.length })}</label>`
-      : "");
+      ? `<label class="check"><input type="checkbox" id="xmtWithPatch" checked> ${tr("Patch mitübertragen ({n} Fixtures → PATCH/PATCH.BIN)", { n: state.patch.length })}</label>`
+      : "")
+    + `<div class="backup-opt" id="xmtBackupBox"></div>`;
+  renderXmtBackup();
   $("xmtGo").disabled = false;
+}
+// Backup-Einstellung im Übertragen-Dialog (wird sofort gespeichert)
+let xmtSettings = null;
+function renderXmtBackup() {
+  const box = $("xmtBackupBox");
+  if (!box || !xmtSettings) return;
+  const on = xmtSettings.backup_enabled;
+  const custom = xmtSettings.backup_dir;
+  box.innerHTML = `<label class="check"><input type="checkbox" id="xmtBackup" ${on ? "checked" : ""}> ${t("Bisherige Library und Patch vom XMT vorher auf dem Computer sichern")}</label>
+    ${on ? `<div class="backup-dir"><span class="path" title="${esc(custom || xmtSettings.default_backup_dir)}">${esc(custom || xmtSettings.default_backup_dir)}${custom ? "" : ` <small>(${t("Standard")})</small>`}</span>
+      <button class="small" id="xmtBackupPick">${t("Ordner wählen …")}</button>
+      ${custom ? `<button class="small" id="xmtBackupReset">${t("Standard")}</button>` : ""}</div>` : ""}`;
+  $("xmtBackup").onchange = (ev) => saveXmtSettings({ backup_enabled: ev.target.checked });
+  const pick = document.getElementById("xmtBackupPick");
+  if (pick) pick.onclick = async () => {
+    const dir = await dialog.open({ directory: true, multiple: false, defaultPath: custom || xmtSettings.default_backup_dir, title: t("Ordner für die Backups wählen") });
+    if (dir) saveXmtSettings({ backup_dir: dir });
+  };
+  const reset = document.getElementById("xmtBackupReset");
+  if (reset) reset.onclick = () => saveXmtSettings({ backup_dir: null });
+}
+async function saveXmtSettings(change) {
+  const next = { backup_enabled: xmtSettings.backup_enabled, backup_dir: xmtSettings.backup_dir ?? null, ...change };
+  try {
+    xmtSettings = await invoke("set_settings", { settings: next });
+  } catch (e) {
+    errorBox(e);
+  }
+  renderXmtBackup();
 }
 $("btnXmt").onclick = async () => {
   if (!state.tree || state.tree.manufacturers.length === 0) return errorBox(t("Nichts zu übertragen – zuerst Basis-Library laden oder Fixtures hinzufügen."));

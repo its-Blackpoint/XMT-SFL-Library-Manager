@@ -35,8 +35,8 @@ Runs on **macOS, Windows and Linux**. The interface is available in **English an
 - **Fixture builder** for your own fixtures, or copy an existing fixture as a template.
 - **Patch:** patch fixtures with number, mode and DMX address, check for overlaps, and open or save the
   XMT's `PATCH.BIN`.
-- **Transfer to the XMT** in one click, with progress bar, automatic backup of the previous library and
-  patch, and verification after writing.
+- **Transfer to the XMT** in one click, with progress bar, optional backup of the previous library and
+  patch (folder of your choice), and verification after writing.
 - **Project files** (`.sflproj`) keep your selection, imported/custom fixtures and patch separate from the
   Swisson file – when Swisson releases a new base library, load it and open your project again.
 - **Custom library name** (up to 31 characters), shown on the XMT after loading.
@@ -130,7 +130,7 @@ The language can be switched at the bottom right (🌐 English / Deutsch).
 | **QLC+ Fixture Library** | Built in (offline), Apache License 2.0 |
 | **Open Fixture Library** | Built in (offline), MIT License |
 | **GDTF Share** | Log in with your free [gdtf-share.com](https://gdtf-share.com) account in the Fixture Finder. Credentials can be stored in the system keychain. |
-| **Avolites Titan** | Download the *Titan Fixture Library* from [personalities.avolites.com](https://personalities.avolites.com), extract the installer (e.g. with 7-Zip: `7zz x <file>.exe -oAvoLib`, or with Keka on macOS) and choose the extracted folder in the Fixture Finder. The Avolites data is not distributed with this app. |
+| **Avolites Titan** | Download the *Titan Fixture Library* installer (`TitanFixtureLibrary….exe`) from [personalities.avolites.com](https://personalities.avolites.com) and choose it in the Fixture Finder with **Choose Titan installer (.exe)**. The app extracts only the personalities (`.d4`) with the built-in 7-Zip – nothing is installed, and this works on macOS and Linux too. A folder with already extracted `.d4` files works as well. The Avolites data is not distributed with this app. |
 | **grandMA2** (beta) | Export the fixture type as XML in grandMA2 / onPC and import the file. One mode per file; several files of the same fixture are merged. Compressed `.xmlp` library files are not supported. |
 | **GDTF files** | Import any `.gdtf` file, e.g. from the manufacturer's website. |
 
@@ -147,14 +147,20 @@ See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for licenses of the built-i
   patches as separate project files.
 - Patched fixtures are linked to the library by manufacturer, fixture and mode name. If a patched
   fixture is not in the library on the XMT, the XMT shows "?" as type – the patch dialog warns about this.
-- Before overwriting, the app backs up the previous `LIBRARY.SFL` and `PATCH.BIN` to the app's data
-  folder (subfolder `XMT-Backups`).
+- Before overwriting, the app backs up the previous `LIBRARY.SFL` and `PATCH.BIN` from the XMT to your
+  computer – by default into the app's data folder (subfolder `XMT-Backups`). In the *Transfer to XMT*
+  dialog you can choose another folder or switch the backup off; the setting is remembered.
 
 ## Development
 Requirements: [Rust](https://rustup.rs), Node.js (LTS) and the
 [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system.
 
+The app ships the official 7-Zip console program as a sidecar (for the Avolites installer). Fetch it once
+before building – `tools/fetch-7zip.sh` on macOS/Linux, `tools/fetch-7zip.ps1` on Windows. It is saved in
+`src-tauri/binaries/` (not in git).
+
 ```bash
+./tools/fetch-7zip.sh   # Windows: powershell -File tools\fetch-7zip.ps1
 npm install
 npm run dev      # start the app in development mode
 npm run build    # build an installer for the current system
@@ -183,6 +189,8 @@ release.
 - `src-tauri/src/workspace.rs` – base library + extras, composing the export library
 - `src-tauri/src/api.rs` – application logic (without Tauri, testable)
 - `src-tauri/src/i18n.rs` – language of messages from the Rust core
+- `src-tauri/src/sevenzip.rs` – extract the Titan installer with the bundled 7-Zip
+- `src-tauri/src/settings.rs` – app settings (backup on transfer)
 - `src-tauri/src/lib.rs` – Tauri commands
 - `src/` – user interface (HTML/CSS/JS, no build step); translations in `src/i18n.js`
 - `src-tauri/examples/devserver.rs` – browser test server using the same logic

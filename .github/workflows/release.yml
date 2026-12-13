@@ -48,6 +48,15 @@ jobs:
         with:
           workspaces: './src-tauri -> target'
 
+      - name: 7-Zip holen (macOS/Linux)
+        if: matrix.platform != 'windows-latest'
+        run: bash tools/fetch-7zip.sh
+
+      - name: 7-Zip holen (Windows)
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        run: ./tools/fetch-7zip.ps1
+
       - run: npm install
 
       - uses: tauri-apps/tauri-action@v1
