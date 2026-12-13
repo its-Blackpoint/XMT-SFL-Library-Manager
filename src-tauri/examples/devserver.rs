@@ -58,6 +58,10 @@ fn dispatch(ws: &mut Workspace, src: &finder::Sources, cmd: &str, a: Value) -> R
             let wp = a.get("withPatch").and_then(|v| v.as_bool()).unwrap_or(false);
             to(serde_json::to_value(api::export_to_xmt_full(ws, &s(&a, "fixturesDir"), &o, wp, &bd, &mut |_| {})?))
         }
+        "set_language" => {
+            sfl_library_manager_lib::i18n::set(&s(&a, "lang"));
+            Ok(Value::Null)
+        }
         "patch_set" => {
             ws.patch = serde_json::from_value(a["entries"].clone()).map_err(|e| e.to_string())?;
             Ok(Value::Null)

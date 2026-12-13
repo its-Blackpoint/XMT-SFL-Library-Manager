@@ -45,21 +45,21 @@ fn fixed(b: &[u8]) -> String {
 
 pub fn read(data: &[u8]) -> Result<Vec<PatchEntry>, String> {
     if data.len() < HEADER_SIZE || &data[0..4] != b"SWPT" {
-        return Err("Keine XMT-Patch-Datei (Magic 'SWPT' fehlt)".into());
+        return Err(crate::tr!("Keine XMT-Patch-Datei (Magic 'SWPT' fehlt)", "Not an XMT patch file (magic 'SWPT' missing)"));
     }
     let version = u16::from_le_bytes([data[4], data[5]]);
     if version != 1 {
-        return Err(format!("Unbekannte Patch-Version {version} (unterstützt: 1)"));
+        return Err(crate::tr!("Unbekannte Patch-Version {version} (unterstützt: 1)", "Unknown patch version {version} (supported: 1)"));
     }
     let n = u16::from_le_bytes([data[6], data[7]]) as usize;
     if data.len() != HEADER_SIZE + n * ENTRY_SIZE {
-        return Err(format!("Dateigrösse passt nicht zu {n} Einträgen"));
+        return Err(crate::tr!("Dateigrösse passt nicht zu {n} Einträgen", "File size does not match {n} entries"));
     }
     let crc = u32::from_le_bytes(data[8..12].try_into().unwrap());
     let mut tmp = data.to_vec();
     tmp[8..12].copy_from_slice(&[0; 4]);
     if crc32fast::hash(&tmp) != crc {
-        return Err("CRC32 stimmt nicht – Datei beschädigt?".into());
+        return Err(crate::tr!("CRC32 stimmt nicht – Datei beschädigt?", "CRC32 mismatch – file damaged?"));
     }
     let u16at = |e: &[u8], o: usize| u16::from_le_bytes([e[o], e[o + 1]]);
     Ok((0..n)
@@ -85,23 +85,23 @@ pub fn check(entries: &[PatchEntry]) -> (Vec<String>, Vec<String>) {
     let mut errors = Vec::new();
     let mut warnings = Vec::new();
     if entries.len() > u16::MAX as usize {
-        errors.push("Zu viele Patch-Einträge".into());
+        errors.push(crate::tr!("Zu viele Patch-Einträge", "Too many patch entries"));
     }
     for e in entries {
         let label = format!("#{} {} / {}", e.number, e.manufacturer, e.fixture);
         if e.manufacturer.len() >= MFR_LEN {
-            errors.push(format!("{label}: Herstellername zu lang (max. {} Byte)", MFR_LEN - 1));
+            errors.push(crate::tr!("{label}: Herstellername zu lang (max. {} Byte)", "{label}: manufacturer name too long (max. {} bytes)", MFR_LEN - 1));
         }
         if e.fixture.len() >= FIX_LEN {
-            errors.push(format!("{label}: Fixture-Name zu lang (max. {} Byte)", FIX_LEN - 1));
+            errors.push(crate::tr!("{label}: Fixture-Name zu lang (max. {} Byte)", "{label}: fixture name too long (max. {} bytes)", FIX_LEN - 1));
         }
         if e.mode.len() >= MODE_LEN {
-            errors.push(format!("{label}: Mode-Name zu lang (max. {} Byte)", MODE_LEN - 1));
+            errors.push(crate::tr!("{label}: Mode-Name zu lang (max. {} Byte)", "{label}: mode name too long (max. {} bytes)", MODE_LEN - 1));
         }
         if e.address == 0 || e.address > 512 {
             errors.push(format!("{label}: Adresse {} ausserhalb 1–512", e.address));
         } else if e.footprint == 0 || e.address as u32 + e.footprint as u32 - 1 > 512 {
-            errors.push(format!("{label}: Adresse {} + {} Kanäle reicht über 512", e.address, e.footprint));
+            errors.push(crate::tr!("{label}: Adresse {} + {} Kanäle reicht über 512", "{label}: address {} + {} channels exceeds 512", e.address, e.footprint));
         }
     }
     // Überschneidungen
@@ -110,13 +110,13 @@ pub fn check(entries: &[PatchEntry]) -> (Vec<String>, Vec<String>) {
     for w in sorted.windows(2) {
         let (a, b) = (w[0], w[1]);
         if a.address as u32 + a.footprint as u32 > b.address as u32 {
-            warnings.push(format!("#{} (ab {}) überschneidet sich mit #{} (ab {})", a.number, a.address, b.number, b.address));
+            warnings.push(crate::tr!("#{} (ab {}) überschneidet sich mit #{} (ab {})", "#{} (at {}) overlaps with #{} (at {})", a.number, a.address, b.number, b.address));
         }
     }
     let mut nums: Vec<u16> = entries.iter().map(|e| e.number).collect();
     nums.sort_unstable();
     if nums.windows(2).any(|w| w[0] == w[1]) {
-        warnings.push("Fixture-Nummern sind nicht eindeutig".into());
+        warnings.push(crate::tr!("Fixture-Nummern sind nicht eindeutig", "Fixture numbers are not unique"));
     }
     (errors, warnings)
 }

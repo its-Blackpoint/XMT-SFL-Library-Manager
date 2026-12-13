@@ -1,36 +1,36 @@
-# Drittanbieter-Daten
+# Third-party data
 
-Der XMT SFL Library Manager enthält einen eingebauten Fixture-Katalog (`src-tauri/catalog/catalog.json.gz`),
-der aus folgenden offenen Fixture-Libraries in das eigene Datenmodell konvertiert wurde:
+XMT SFL Library Manager contains a built-in fixture catalog (`src-tauri/catalog/catalog.json.gz`)
+that was converted into the app's own data model from the following open fixture libraries:
 
 ## QLC+ Fixture Library
-- Quelle: https://github.com/mcallegari/qlcplus (Ordner `resources/fixtures`)
-- Lizenz: Apache License 2.0 – https://www.apache.org/licenses/LICENSE-2.0
-- Copyright: die Autorinnen und Autoren der jeweiligen Fixture-Definitionen (siehe `<Creator>` in den .qxf-Dateien)
-- Änderungen: Kanäle wurden auf GDTF-Attributnamen abgebildet, Capabilities in 8-bit-Ranges übernommen;
-  Physik-, Kopf- und Pixel-Angaben wurden nicht übernommen.
+- Source: https://github.com/mcallegari/qlcplus (folder `resources/fixtures`)
+- License: Apache License 2.0 – https://www.apache.org/licenses/LICENSE-2.0
+- Copyright: the authors of the individual fixture definitions (see `<Creator>` in the .qxf files)
+- Changes: channels were mapped to GDTF attribute names, capabilities were converted to 8-bit ranges;
+  physical, head and pixel information was not taken over.
 
 ## Open Fixture Library
-- Quelle: https://github.com/OpenLightingProject/open-fixture-library (Ordner `fixtures`)
-- Lizenz: MIT License, Copyright (c) 2017 Florian & Felix Edelmann
-- Änderungen: wie oben; Matrix-Inserts werden in einzelne Kanäle aufgelöst.
+- Source: https://github.com/OpenLightingProject/open-fixture-library (folder `fixtures`)
+- License: MIT License, Copyright (c) 2017 Florian & Felix Edelmann
+- Changes: as above; matrix inserts are resolved into single channels.
 
-Die vollständigen Lizenztexte liegen in den jeweiligen Repositories.
+The full license texts are available in the respective repositories.
 
-## Katalog neu bauen
+## Rebuilding the catalog
 ```bash
 cd src-tauri
 cargo run --release --example build_catalog -- \
-  --qlc /pfad/qlcplus/resources/fixtures --qlc-date JJJJ-MM-TT \
-  --ofl /pfad/open-fixture-library/fixtures --ofl-date JJJJ-MM-TT \
+  --qlc /path/qlcplus/resources/fixtures --qlc-date YYYY-MM-DD \
+  --ofl /path/open-fixture-library/fixtures --ofl-date YYYY-MM-DD \
   --out catalog/catalog.json.gz
 ```
 
 ## GDTF Share
-Fixtures aus GDTF Share werden zur Laufzeit über die öffentliche API mit dem Account der
-Benutzerin / des Benutzers geladen und nicht mit der App verteilt. Powered by GDTF – https://gdtf-share.com
+Fixtures from GDTF Share are loaded at runtime through the public API with the user's own account
+and are not distributed with the app. Powered by GDTF – https://gdtf-share.com
 
 ## Avolites
-Avolites-Personalities (.d4) werden nur aus einem lokal vorhandenen Library-Ordner gelesen und nicht
-mit der App verteilt. Die Beschreibung der d4-Struktur stützt sich auf den Avolites-Importer von QLC+
-(engine/src/avolitesd4parser.cpp, Apache License 2.0); die Implementierung hier ist eigenständig.
+Avolites personalities (.d4) are only read from a library folder on the user's computer and are not
+distributed with the app. The description of the d4 structure is based on the Avolites importer of
+QLC+ (engine/src/avolitesd4parser.cpp, Apache License 2.0); the implementation here is independent.

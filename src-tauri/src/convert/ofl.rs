@@ -365,7 +365,7 @@ struct Resolved<'a> {
 }
 
 pub fn import_json(json: &str, manufacturer: &str, rdm_manufacturer: u16) -> Result<Converted, String> {
-    let d: Value = serde_json::from_str(json).map_err(|e| format!("JSON-Fehler: {e}"))?;
+    let d: Value = serde_json::from_str(json).map_err(|e| crate::tr!("JSON-Fehler: {e}", "JSON error: {e}"))?;
     import_value(&d, manufacturer, rdm_manufacturer)
 }
 
@@ -474,7 +474,7 @@ pub fn import_value(d: &Value, manufacturer: &str, rdm_manufacturer: u16) -> Res
             }
         }
         if skip {
-            warnings.push(format!("Mode '{mname}' übersprungen (nicht unterstützte Matrix-Definition)"));
+            warnings.push(crate::tr!("Mode '{mname}' übersprungen (nicht unterstützte Matrix-Definition)", "Mode '{mname}' skipped (unsupported matrix definition)"));
             continue;
         }
         let mut slots = BTreeMap::new();
@@ -507,18 +507,18 @@ pub fn import_value(d: &Value, manufacturer: &str, rdm_manufacturer: u16) -> Res
             slots.insert(addr, Channel { attr, byte: r.byte.min(3), ranges });
         }
         if !missing.is_empty() {
-            warnings.push(format!("Mode '{mname}': unbekannte Kanäle {}", missing.join(", ")));
+            warnings.push(crate::tr!("Mode '{mname}': unbekannte Kanäle {}", "Mode '{mname}': unknown channels {}", missing.join(", ")));
         }
         match build_mode(mname.clone(), slots) {
             Some(mut mo) => {
                 mo.personality = m.get("rdmPersonalityIndex").and_then(|v| v.as_u64()).unwrap_or(0) as u16;
                 modes.push(mo)
             }
-            None => warnings.push(format!("Mode '{mname}' übersprungen (leer oder > 512 Kanäle)")),
+            None => warnings.push(crate::tr!("Mode '{mname}' übersprungen (leer oder > 512 Kanäle)", "Mode '{mname}' skipped (empty or > 512 channels)")),
         }
     }
     if modes.is_empty() {
-        return Err("Keine verwendbaren Modes".into());
+        return Err(crate::tr!("Keine verwendbaren Modes", "No usable modes"));
     }
     let rdm_model = d.get("rdm").and_then(|r| r.get("modelId")).and_then(|v| v.as_u64()).unwrap_or(0) as u16;
     Ok(Converted {

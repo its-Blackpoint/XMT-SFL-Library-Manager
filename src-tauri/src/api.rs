@@ -21,6 +21,8 @@ pub struct ImportReport {
     pub modes: usize,
     pub replaced: bool,
     pub messages: Vec<String>,
+    /// Quelle des Imports (gdtf, ma2, qlc, …); None bei Fehler
+    pub origin: Option<Origin>,
 }
 
 #[derive(Deserialize)]
@@ -55,7 +57,7 @@ pub struct ProjectLoad {
 }
 
 pub fn load_base(ws: &mut Workspace, path: &str) -> Result<LoadResult, String> {
-    let data = std::fs::read(path).map_err(|e| format!("Datei nicht lesbar: {e}"))?;
+    let data = std::fs::read(path).map_err(|e| crate::tr!("Datei nicht lesbar: {e}", "File not readable: {e}"))?;
     let lib = sfl::read(&data).map_err(|e| e.to_string())?;
     ws.base = Some(lib);
     ws.base_path = Some(path.to_string());
@@ -63,7 +65,7 @@ pub fn load_base(ws: &mut Workspace, path: &str) -> Result<LoadResult, String> {
 }
 
 pub fn get_fixture(ws: &Workspace, manufacturer: &str, name: &str) -> Result<Fixture, String> {
-    ws.find(manufacturer, name).cloned().ok_or_else(|| format!("Fixture {manufacturer} / {name} nicht gefunden"))
+    ws.find(manufacturer, name).cloned().ok_or_else(|| crate::tr!("Fixture {manufacturer} / {name} nicht gefunden", "Fixture {manufacturer} / {name} not found"))
 }
 
 /// Datei-Import: GDTF (.gdtf), QLC+ (.qxf/.xml), grandMA2 (.xml), Open Fixture Library (.json)
@@ -103,7 +105,7 @@ pub fn import_files(ws: &mut Workspace, paths: &[String]) -> Vec<ImportReport> {
                     let t = String::from_utf8_lossy(&data);
                     crate::convert::avo::import_xml(&t).map(|c| (c.manufacturer, c.fixture, c.warnings))
                 }
-                "xmlp" => Err("Komprimierte MA-Library-Dateien (.xmlp) werden nicht unterstützt – Fixture in grandMA2/onPC als XML exportieren".into()),
+                "xmlp" => Err(crate::tr!("Komprimierte MA-Library-Dateien (.xmlp) werden nicht unterstützt – Fixture in grandMA2/onPC als XML exportieren", "Compressed MA library files (.xmlp) are not supported – export the fixture as XML in grandMA2/onPC")),
                 _ => Err(format!("Unbekanntes Dateiformat .{ext}")),
             }
         })();
@@ -118,6 +120,7 @@ pub fn import_files(ws: &mut Workspace, paths: &[String]) -> Vec<ImportReport> {
                 modes: 0,
                 replaced: false,
                 messages: vec![e],
+                origin: None,
             }),
         }
     }
@@ -149,6 +152,7 @@ pub fn add_import(ws: &mut Workspace, file: String, src_mfr: String, mut fixture
         modes: fixture.modes.len(),
         replaced,
         messages,
+        origin: Some(fixture.origin),
     };
     ws.upsert_extra(None, mfr, fixture);
     report
@@ -192,7 +196,7 @@ pub fn catalog_search(ws: &Workspace, query: &str, source: Option<&str>) -> Vec<
 }
 
 pub fn catalog_fixture(id: usize) -> Result<crate::catalog::CatalogEntry, String> {
-    crate::catalog::get().entries.get(id).cloned().ok_or_else(|| "Katalog-Eintrag nicht gefunden".into())
+    crate::catalog::get().entries.get(id).cloned().ok_or_else(|| crate::tr!("Katalog-Eintrag nicht gefunden", "Catalog entry not found"))
 }
 
 pub fn catalog_import(ws: &mut Workspace, ids: &[usize]) -> Vec<ImportReport> {
@@ -210,7 +214,7 @@ pub fn save_fixture(ws: &mut Workspace, original: Option<Key>, manufacturer: &st
     let manufacturer = manufacturer.trim().to_string();
     fixture.name = fixture.name.trim().to_string();
     if manufacturer.is_empty() || fixture.name.is_empty() {
-        return Err("Hersteller und Fixture-Name dürfen nicht leer sein".into());
+        return Err(crate::tr!("Hersteller und Fixture-Name dürfen nicht leer sein", "Manufacturer and fixture name must not be empty"));
     }
     if fixture.origin == Origin::Base {
         fixture.origin = Origin::Custom;
@@ -245,7 +249,7 @@ pub fn build(ws: &Workspace, opt: &ExportOptions) -> Result<(Vec<u8>, Stats), St
 
 pub fn export_library(ws: &Workspace, path: &str, opt: &ExportOptions) -> Result<Stats, String> {
     let (bytes, st) = build(ws, opt)?;
-    std::fs::write(path, bytes).map_err(|e| format!("Schreiben fehlgeschlagen: {e}"))?;
+    std::fs::write(path, bytes).map_err(|e| crate::tr!("Schreiben fehlgeschlagen: {e}", "Writing failed: {e}"))?;
     Ok(st)
 }
 
@@ -261,14 +265,14 @@ pub fn save_project(ws: &Workspace, path: &str, header_name: String, excluded_ma
         patch: ws.patch.clone(),
     };
     let json = serde_json::to_string_pretty(&p).map_err(|e| e.to_string())?;
-    std::fs::write(path, json).map_err(|e| format!("Schreiben fehlgeschlagen: {e}"))
+    std::fs::write(path, json).map_err(|e| crate::tr!("Schreiben fehlgeschlagen: {e}", "Writing failed: {e}"))
 }
 
 pub fn load_project(ws: &mut Workspace, path: &str) -> Result<ProjectLoad, String> {
-    let txt = std::fs::read_to_string(path).map_err(|e| format!("Datei nicht lesbar: {e}"))?;
-    let p: Project = serde_json::from_str(&txt).map_err(|e| format!("Keine gültige Projektdatei: {e}"))?;
+    let txt = std::fs::read_to_string(path).map_err(|e| crate::tr!("Datei nicht lesbar: {e}", "File not readable: {e}"))?;
+    let p: Project = serde_json::from_str(&txt).map_err(|e| crate::tr!("Keine gültige Projektdatei: {e}", "Not a valid project file: {e}"))?;
     if p.format != PROJECT_FORMAT {
-        return Err("Keine Projektdatei des XMT SFL Library Managers".into());
+        return Err(crate::tr!("Keine Projektdatei des XMT SFL Library Managers", "Not an XMT SFL Library Manager project file"));
     }
     ws.extras = p.extras.clone();
     ws.patch = p.patch.clone();
@@ -281,7 +285,7 @@ pub fn load_project(ws: &mut Workspace, path: &str) -> Result<ProjectLoad, Strin
                 ws.base_path = Some(bp.clone());
                 base_loaded = true;
             }
-            Err(e) => base_message = Some(format!("Basis-Library '{bp}' nicht geladen: {e}")),
+            Err(e) => base_message = Some(crate::tr!("Basis-Library '{bp}' nicht geladen: {e}", "Base library '{bp}' not loaded: {e}")),
         }
     }
     Ok(ProjectLoad { tree: ws.tree(), attrs: ws.attrs(), project: p, base_loaded, base_message })
@@ -323,26 +327,26 @@ pub fn patch_check(ws: &Workspace, entries: &[crate::patch::PatchEntry], opt: &E
             .and_then(|f| f.modes.iter().find(|m| m.name == e.mode));
         match found {
             None => missing.push(i),
-            Some(m) if m.channels.len() != e.footprint as usize => warnings.push(format!(
-                "#{} {}: Footprint {} im Patch, {} in der Library",
+            Some(m) if m.channels.len() != e.footprint as usize => warnings.push(crate::tr!(
+                "#{} {}: Footprint {} im Patch, {} in der Library", "#{} {}: footprint {} in patch, {} in library",
                 e.number, e.fixture, e.footprint, m.channels.len()
             )),
             _ => {}
         }
     }
     if !missing.is_empty() {
-        warnings.push(format!("{} Patch-Einträge sind nicht in der exportierten Library – der XMT findet sie nicht", missing.len()));
+        warnings.push(crate::tr!("{} Patch-Einträge sind nicht in der exportierten Library – der XMT findet sie nicht", "{} patch entries are not in the exported library – the XMT will not find them", missing.len()));
     }
     PatchCheck { errors, warnings, missing }
 }
 
 pub fn patch_import(path: &str) -> Result<Vec<crate::patch::PatchEntry>, String> {
-    crate::patch::read(&std::fs::read(path).map_err(|e| format!("Datei nicht lesbar: {e}"))?)
+    crate::patch::read(&std::fs::read(path).map_err(|e| crate::tr!("Datei nicht lesbar: {e}", "File not readable: {e}"))?)
 }
 
 pub fn patch_export(ws: &Workspace, path: &str) -> Result<(), String> {
     let data = crate::patch::write(&ws.patch)?;
-    std::fs::write(path, data).map_err(|e| format!("Schreiben fehlgeschlagen: {e}"))
+    std::fs::write(path, data).map_err(|e| crate::tr!("Schreiben fehlgeschlagen: {e}", "Writing failed: {e}"))
 }
 
 pub fn export_to_xmt_progress(ws: &Workspace, fixtures_dir: &str, opt: &ExportOptions, backup_dir: &std::path::Path, progress: &mut dyn FnMut(crate::xmt::Progress)) -> Result<XmtExport, String> {

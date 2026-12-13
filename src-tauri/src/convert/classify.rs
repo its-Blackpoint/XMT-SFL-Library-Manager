@@ -255,5 +255,5 @@ pub fn clean_ranges(mut r: Vec<Range>) -> Option<Vec<Range>> {
 /// XML parsen (DOCTYPE erlaubt, wie in QLC+- und MA-Dateien üblich)
 pub fn parse_xml(xml: &str) -> Result<roxmltree::Document<'_>, String> {
     let opt = roxmltree::ParsingOptions { allow_dtd: true, ..Default::default() };
-    roxmltree::Document::parse_with_options(xml.trim_start_matches('\u{feff}'), opt).map_err(|e| format!("XML-Fehler: {e}"))
+    roxmltree::Document::parse_with_options(xml.trim_start_matches('\u{feff}'), opt).map_err(|e| crate::tr!("XML-Fehler: {e}", "XML error: {e}"))
 }

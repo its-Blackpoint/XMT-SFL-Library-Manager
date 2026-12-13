@@ -33,47 +33,47 @@ fn err<T>(msg: impl Into<String>) -> Result<T, SflError> {
 struct Rd<'a>(&'a [u8]);
 impl<'a> Rd<'a> {
     fn u8(&self, p: usize) -> Result<u8, SflError> {
-        self.0.get(p).copied().ok_or_else(|| SflError(format!("Offset {p:#x} ausserhalb der Datei")))
+        self.0.get(p).copied().ok_or_else(|| SflError(crate::tr!("Offset {p:#x} ausserhalb der Datei", "Offset {p:#x} outside the file")))
     }
     fn u16(&self, p: usize) -> Result<u16, SflError> {
-        let b = self.0.get(p..p + 2).ok_or_else(|| SflError(format!("Offset {p:#x} ausserhalb der Datei")))?;
+        let b = self.0.get(p..p + 2).ok_or_else(|| SflError(crate::tr!("Offset {p:#x} ausserhalb der Datei", "Offset {p:#x} outside the file")))?;
         Ok(u16::from_le_bytes([b[0], b[1]]))
     }
     fn u32(&self, p: usize) -> Result<u32, SflError> {
-        let b = self.0.get(p..p + 4).ok_or_else(|| SflError(format!("Offset {p:#x} ausserhalb der Datei")))?;
+        let b = self.0.get(p..p + 4).ok_or_else(|| SflError(crate::tr!("Offset {p:#x} ausserhalb der Datei", "Offset {p:#x} outside the file")))?;
         Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
     }
     /// Fester Textblock, endet beim ersten 0-Byte
     fn fixed(&self, p: usize, len: usize) -> Result<String, SflError> {
-        let b = self.0.get(p..p + len).ok_or_else(|| SflError(format!("Offset {p:#x} ausserhalb der Datei")))?;
+        let b = self.0.get(p..p + len).ok_or_else(|| SflError(crate::tr!("Offset {p:#x} ausserhalb der Datei", "Offset {p:#x} outside the file")))?;
         let end = b.iter().position(|&c| c == 0).unwrap_or(len);
         Ok(String::from_utf8_lossy(&b[..end]).into_owned())
     }
     /// Nullterminierter String an absolutem Offset
     fn cstr(&self, p: usize) -> Result<String, SflError> {
-        let rest = self.0.get(p..).ok_or_else(|| SflError(format!("String-Offset {p:#x} ausserhalb der Datei")))?;
-        let end = rest.iter().position(|&c| c == 0).ok_or_else(|| SflError("String ohne Abschluss".into()))?;
+        let rest = self.0.get(p..).ok_or_else(|| SflError(crate::tr!("String-Offset {p:#x} ausserhalb der Datei", "String offset {p:#x} outside the file")))?;
+        let end = rest.iter().position(|&c| c == 0).ok_or_else(|| SflError(crate::tr!("String ohne Abschluss", "Unterminated string")))?;
         Ok(String::from_utf8_lossy(&rest[..end]).into_owned())
     }
 }
 
 pub fn read(data: &[u8]) -> Result<Library, SflError> {
     if data.len() < HEADER_SIZE || &data[0..4] != b"SWFL" {
-        return err("Keine Swisson-Library (Magic 'SWFL' fehlt)");
+        return err(crate::tr!("Keine Swisson-Library (Magic 'SWFL' fehlt)", "Not a Swisson library (magic 'SWFL' missing)"));
     }
     let r = Rd(data);
     let version = r.u32(0x04)?;
     if version != 1 {
-        return err(format!("Unbekannte Format-Version {version} (unterstützt: 1)"));
+        return err(crate::tr!("Unbekannte Format-Version {version} (unterstützt: 1)", "Unknown format version {version} (supported: 1)"));
     }
     if r.u32(0x0C)? as usize != data.len() {
-        return err("Dateigrösse im Header stimmt nicht mit der Datei überein");
+        return err(crate::tr!("Dateigrösse im Header stimmt nicht mit der Datei überein", "File size in header does not match the file"));
     }
     let crc_stored = r.u32(0x10)?;
     let mut tmp = data.to_vec();
     tmp[0x10..0x14].copy_from_slice(&[0; 4]);
     if crc32fast::hash(&tmp) != crc_stored {
-        return err("CRC32 stimmt nicht – Datei beschädigt?");
+        return err(crate::tr!("CRC32 stimmt nicht – Datei beschädigt?", "CRC32 mismatch – file damaged?"));
     }
     // 0x14: u16 Anzahl Hersteller, u16 Anzahl Attribute. Beim Lesen werden die Tabellengrössen
     // verwendet (Dateien aus v0.1.0 haben hier falsche Werte), beim Schreiben neu berechnet.
@@ -87,7 +87,7 @@ pub fn read(data: &[u8]) -> Result<Library, SflError> {
 
     // Attribut-Tabelle liegt zwischen o_attr und o_ch (in Swisson-Dateien: nach der Mode-Tabelle)
     if o_ch < o_attr {
-        return err("Unerwartete Reihenfolge der Tabellen (Attribute nach Channels)");
+        return err(crate::tr!("Unerwartete Reihenfolge der Tabellen (Attribute nach Channels)", "Unexpected table order (attributes after channels)"));
     }
     let nattr = (o_ch - o_attr) / ATTR_SIZE;
     let mut attrs = Vec::with_capacity(nattr);
@@ -242,45 +242,45 @@ impl Library {
 pub fn validate(lib: &View) -> Vec<String> {
     let mut p = Vec::new();
     if lib.source.len() > MAX_HEADER_TEXT {
-        p.push(format!("Header-Name ist {} Byte lang (max. {MAX_HEADER_TEXT})", lib.source.len()));
+        p.push(crate::tr!("Header-Name ist {} Byte lang (max. {MAX_HEADER_TEXT})", "Header name is {} bytes long (max. {MAX_HEADER_TEXT})", lib.source.len()));
     }
     if lib.date.len() > MAX_HEADER_TEXT {
-        p.push(format!("Datum ist {} Byte lang (max. {MAX_HEADER_TEXT})", lib.date.len()));
+        p.push(crate::tr!("Datum ist {} Byte lang (max. {MAX_HEADER_TEXT})", "Date is {} bytes long (max. {MAX_HEADER_TEXT})", lib.date.len()));
     }
     for (mname, fixtures) in &lib.manufacturers {
         if mname.len() > MAX_MFR_NAME {
-            p.push(format!("Herstellername '{mname}' zu lang (max. {MAX_MFR_NAME} Byte)"));
+            p.push(crate::tr!("Herstellername '{mname}' zu lang (max. {MAX_MFR_NAME} Byte)", "Manufacturer name '{mname}' too long (max. {MAX_MFR_NAME} bytes)"));
         }
         if fixtures.len() > u16::MAX as usize {
-            p.push(format!("Hersteller '{mname}' hat zu viele Fixtures"));
+            p.push(crate::tr!("Hersteller '{mname}' hat zu viele Fixtures", "Manufacturer '{mname}' has too many fixtures"));
         }
         for f in fixtures {
             if f.name.len() > MAX_FIX_NAME {
-                p.push(format!("Fixture-Name '{}' zu lang (max. {MAX_FIX_NAME} Byte)", f.name));
+                p.push(crate::tr!("Fixture-Name '{}' zu lang (max. {MAX_FIX_NAME} Byte)", "Fixture name '{}' too long (max. {MAX_FIX_NAME} bytes)", f.name));
             }
             if f.modes.is_empty() {
                 p.push(format!("{mname} / {}: keine Modes", f.name));
             }
             if f.modes.len() > u16::MAX as usize {
-                p.push(format!("{mname} / {}: zu viele Modes", f.name));
+                p.push(crate::tr!("{mname} / {}: zu viele Modes", "{mname} / {}: too many modes", f.name));
             }
             for mo in &f.modes {
                 if mo.channels.is_empty() {
-                    p.push(format!("{mname} / {} / {}: Mode ohne Channels", f.name, mo.name));
+                    p.push(crate::tr!("{mname} / {} / {}: Mode ohne Channels", "{mname} / {} / {}: mode without channels", f.name, mo.name));
                 }
                 if mo.channels.len() > MAX_FOOTPRINT {
                     p.push(format!("{mname} / {} / {}: {} Channels (max. {MAX_FOOTPRINT})", f.name, mo.name, mo.channels.len()));
                 }
                 for c in &mo.channels {
                     if c.attr.len() > MAX_ATTR_NAME {
-                        p.push(format!("Attributname '{}' zu lang (max. {MAX_ATTR_NAME} Byte)", c.attr));
+                        p.push(crate::tr!("Attributname '{}' zu lang (max. {MAX_ATTR_NAME} Byte)", "Attribute name '{}' too long (max. {MAX_ATTR_NAME} bytes)", c.attr));
                     }
                     if c.byte > 3 {
                         p.push(format!("{} / {}: Byte-Index {} > 3", f.name, mo.name, c.byte));
                     }
                     if let Some(rs) = &c.ranges {
                         if rs.len() > 255 * 255 {
-                            p.push(format!("{} / {}: zu viele Ranges", f.name, mo.name));
+                            p.push(crate::tr!("{} / {}: zu viele Ranges", "{} / {}: too many ranges", f.name, mo.name));
                         }
                     }
                 }
@@ -321,7 +321,7 @@ pub fn write(lib: &View) -> Result<Vec<u8>, SflError> {
         for c in &m.channels {
             if !aidx.contains_key(c.attr.as_str()) {
                 if attrs.len() >= u16::MAX as usize {
-                    return err("Zu viele Attribute");
+                    return err(crate::tr!("Zu viele Attribute", "Too many attributes"));
                 }
                 aidx.insert(c.attr.as_str(), attrs.len() as u16);
                 attrs.push(c.attr.as_str());
@@ -386,7 +386,7 @@ pub fn write(lib: &View) -> Result<Vec<u8>, SflError> {
 
     let total = o_str + strs.len();
     if total > u32::MAX as usize {
-        return err("Library zu gross");
+        return err(crate::tr!("Library zu gross", "Library too large"));
     }
     let mut out = vec![0u8; total];
     let w32 = |out: &mut [u8], p: usize, v: u32| out[p..p + 4].copy_from_slice(&v.to_le_bytes());

@@ -56,7 +56,7 @@ jobs:
         with:
           tagName: v__VERSION__
           releaseName: XMT SFL Library Manager v__VERSION__
-          releaseBody: Installer im Bereich "Assets".
+          releaseBody: "Installers are in the **Assets** section below. Which file to pick and how to install it: https://github.com/its-Blackpoint/XMT-SFL-Library-Manager#download-and-installation"
           releaseDraft: true
           prerelease: false
           args: ${{ matrix.args }}

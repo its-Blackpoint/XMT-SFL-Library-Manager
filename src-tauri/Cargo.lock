@@ -2948,7 +2948,7 @@ dependencies = [
 
 [[package]]
 name = "sfl-library-manager"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "crc32fast",
  "flate2",

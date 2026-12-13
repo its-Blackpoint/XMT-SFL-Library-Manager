@@ -54,21 +54,21 @@ fn children<'a, 'i>(n: roxmltree::Node<'a, 'i>, name: &'a str) -> impl Iterator<
 }
 
 pub fn import_bytes(data: &[u8]) -> Result<GdtfImport, String> {
-    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(data)).map_err(|e| format!("Keine gültige GDTF-Datei (ZIP): {e}"))?;
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(data)).map_err(|e| crate::tr!("Keine gültige GDTF-Datei (ZIP): {e}", "Not a valid GDTF file (ZIP): {e}"))?;
     let mut xml = String::new();
     zip.by_name("description.xml")
-        .map_err(|_| "description.xml fehlt in der GDTF-Datei".to_string())?
+        .map_err(|_| crate::tr!("description.xml fehlt in der GDTF-Datei", "description.xml missing in GDTF file"))?
         .read_to_string(&mut xml)
-        .map_err(|e| format!("description.xml nicht lesbar: {e}"))?;
+        .map_err(|e| crate::tr!("description.xml nicht lesbar: {e}", "description.xml not readable: {e}"))?;
     import_xml(&xml)
 }
 
 pub fn import_xml(xml: &str) -> Result<GdtfImport, String> {
-    let doc = roxmltree::Document::parse(xml).map_err(|e| format!("XML-Fehler: {e}"))?;
+    let doc = roxmltree::Document::parse(xml).map_err(|e| crate::tr!("XML-Fehler: {e}", "XML error: {e}"))?;
     let ft = doc
         .descendants()
         .find(|n| n.has_tag_name("FixtureType"))
-        .ok_or("Kein FixtureType in description.xml")?;
+        .ok_or_else(|| crate::tr!("Kein FixtureType in description.xml", "No FixtureType in description.xml"))?;
     let mut warnings = Vec::new();
     let manufacturer = ft.attribute("Manufacturer").unwrap_or("Unknown").trim().to_string();
     let name = ft.attribute("Name").unwrap_or("Unnamed").trim().to_string();
@@ -90,7 +90,7 @@ pub fn import_xml(xml: &str) -> Result<GdtfImport, String> {
     // Top-Level-Geometrien (für Multi-Cell pro Mode)
     let geometries = child(ft, "Geometries");
 
-    let dmx_modes = child(ft, "DMXModes").ok_or("Keine DMXModes vorhanden")?;
+    let dmx_modes = child(ft, "DMXModes").ok_or_else(|| crate::tr!("Keine DMXModes vorhanden", "No DMXModes present"))?;
     let mut modes = Vec::new();
     for dm in children(dmx_modes, "DMXMode") {
         let mode_name = dm.attribute("Name").unwrap_or("Mode").to_string();
@@ -181,21 +181,21 @@ pub fn import_xml(xml: &str) -> Result<GdtfImport, String> {
                         let addr = base + o;
                         let c = Channel { attr: attr.clone(), byte: i as u16, ranges: if i == 0 { ranges.clone() } else { None } };
                         if slots.insert(addr, c).is_some() {
-                            warnings.push(format!("Mode '{mode_name}': Adresse {addr} doppelt belegt"));
+                            warnings.push(crate::tr!("Mode '{mode_name}': Adresse {addr} doppelt belegt", "Mode '{mode_name}': address {addr} used twice"));
                         }
                     }
                 }
             }
         }
         if skipped_breaks {
-            warnings.push(format!("Mode '{mode_name}': Channels in DMXBreak > 1 ignoriert (XMT patcht nur ein Universum)"));
+            warnings.push(crate::tr!("Mode '{mode_name}': Channels in DMXBreak > 1 ignoriert (XMT patcht nur ein Universum)", "Mode '{mode_name}': channels in DMXBreak > 1 ignored (the XMT patches one universe only)"));
         }
         let Some((&fp, _)) = slots.iter().next_back() else {
-            warnings.push(format!("Mode '{mode_name}' hat keine DMX-Channels – übersprungen"));
+            warnings.push(crate::tr!("Mode '{mode_name}' hat keine DMX-Channels – übersprungen", "Mode '{mode_name}' has no DMX channels – skipped"));
             continue;
         };
         if fp > 512 {
-            warnings.push(format!("Mode '{mode_name}': Footprint {fp} > 512 – übersprungen"));
+            warnings.push(crate::tr!("Mode '{mode_name}': Footprint {fp} > 512 – übersprungen", "Mode '{mode_name}': footprint {fp} > 512 – skipped"));
             continue;
         }
         let channels = (1..=fp)
@@ -204,7 +204,7 @@ pub fn import_xml(xml: &str) -> Result<GdtfImport, String> {
         modes.push(Mode { personality: personalities.get(&mode_name).copied().unwrap_or(0), name: mode_name, channels });
     }
     if modes.is_empty() {
-        return Err("GDTF enthält keine verwendbaren DMX-Modes".into());
+        return Err(crate::tr!("GDTF enthält keine verwendbaren DMX-Modes", "GDTF contains no usable DMX modes"));
     }
     Ok(GdtfImport {
         manufacturer,

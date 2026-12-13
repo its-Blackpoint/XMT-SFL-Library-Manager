@@ -104,9 +104,9 @@ pub fn import_xml(xml: &str) -> Result<Converted, String> {
     let doc = parse_xml(xml)?;
     let root = doc.root_element();
     if !root.has_tag_name("Fixture") {
-        return Err("Keine Avolites-Personality (Element Fixture fehlt)".into());
+        return Err(crate::tr!("Keine Avolites-Personality (Element Fixture fehlt)", "Not an Avolites personality (element Fixture missing)"));
     }
-    let name = root.attribute("Name").map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).ok_or("Fixture-Name fehlt")?;
+    let name = root.attribute("Name").map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).ok_or_else(|| crate::tr!("Fixture-Name fehlt", "Fixture name missing"))?;
     let manufacturer = root.attribute("Company").map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).unwrap_or_else(|| "Unknown".into());
 
     let attributes: Vec<_> = root
@@ -156,7 +156,7 @@ pub fn import_xml(xml: &str) -> Result<Converted, String> {
             }
         }
         if entries.is_empty() {
-            warnings.push(format!("Mode '{mname}' ohne Kanäle – übersprungen"));
+            warnings.push(crate::tr!("Mode '{mname}' ohne Kanäle – übersprungen", "Mode '{mname}' without channels – skipped"));
             continue;
         }
         let zero_based = entries.iter().any(|(o, _)| o.contains(&0));
@@ -175,7 +175,7 @@ pub fn import_xml(xml: &str) -> Result<Converted, String> {
                 let addr = (*o + shift) as usize;
                 let ch = Channel { attr: attr.clone(), byte: i as u16, ranges: if i == 0 { ranges.clone() } else { None } };
                 if slots.insert(addr, ch).is_some() {
-                    warnings.push(format!("Mode '{mname}': Adresse {addr} doppelt belegt"));
+                    warnings.push(crate::tr!("Mode '{mname}': Adresse {addr} doppelt belegt", "Mode '{mname}': address {addr} used twice"));
                 }
             }
         }
@@ -184,11 +184,11 @@ pub fn import_xml(xml: &str) -> Result<Converted, String> {
         }
         match build_mode(mname.clone(), slots) {
             Some(mo) => modes.push(mo),
-            None => warnings.push(format!("Mode '{mname}' übersprungen (leer oder > 512 Kanäle)")),
+            None => warnings.push(crate::tr!("Mode '{mname}' übersprungen (leer oder > 512 Kanäle)", "Mode '{mname}' skipped (empty or > 512 channels)")),
         }
     }
     if modes.is_empty() {
-        return Err("Keine verwendbaren Modes".into());
+        return Err(crate::tr!("Keine verwendbaren Modes", "No usable modes"));
     }
     Ok(Converted { manufacturer, fixture: Fixture { name, rdm_manufacturer: 0, rdm_model: 0, modes, origin: Origin::Avo }, warnings })
 }
@@ -215,7 +215,7 @@ pub fn build_index(folder: &str) -> Result<Index, String> {
     let mut files = Vec::new();
     let mut stack = vec![std::path::PathBuf::from(folder)];
     while let Some(d) = stack.pop() {
-        let rd = std::fs::read_dir(&d).map_err(|e| format!("Ordner nicht lesbar ({}): {e}", d.display()))?;
+        let rd = std::fs::read_dir(&d).map_err(|e| crate::tr!("Ordner nicht lesbar ({}): {e}", "Folder not readable ({}): {e}", d.display()))?;
         for e in rd.flatten() {
             let p = e.path();
             if p.is_dir() {
@@ -226,7 +226,7 @@ pub fn build_index(folder: &str) -> Result<Index, String> {
         }
     }
     if files.is_empty() {
-        return Err("Keine .d4-Dateien gefunden. Bitte den Ordner mit der entpackten Titan Fixture Library wählen.".into());
+        return Err(crate::tr!("Keine .d4-Dateien gefunden. Bitte den Ordner mit der entpackten Titan Fixture Library wählen.", "No .d4 files found. Please choose the folder with the extracted Titan Fixture Library."));
     }
     let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).clamp(1, 8);
     let chunk = files.len().div_ceil(threads);

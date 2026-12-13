@@ -191,15 +191,15 @@ pub fn search(ws: &Workspace, src: &Sources, query: &str, source: Option<&str>) 
 
 /// Lädt das vollständige Fixture zu einem Treffer (GDTF Share: Download)
 pub fn load(src: &Sources, key: &str) -> Result<(String, Fixture, Vec<String>, String), String> {
-    let (kind, id) = key.split_once(':').ok_or("Ungültiger Schlüssel")?;
+    let (kind, id) = key.split_once(':').ok_or_else(|| crate::tr!("Ungültiger Schlüssel", "Invalid key"))?;
     match kind {
         "cat" => {
-            let e = crate::api::catalog_fixture(id.parse().map_err(|_| "Ungültige ID")?)?;
+            let e = crate::api::catalog_fixture(id.parse().map_err(|_| crate::tr!("Ungültige ID", "Invalid ID"))?)?;
             let label = if e.source == "qlc" { "QLC+" } else { "Open Fixture Library" };
             Ok((e.manufacturer, e.fixture, vec![], label.into()))
         }
         "share" => {
-            let rid: u64 = id.parse().map_err(|_| "Ungültige ID")?;
+            let rid: u64 = id.parse().map_err(|_| crate::tr!("Ungültige ID", "Invalid ID"))?;
             let (bytes, list_mfr) = {
                 let mut share = src.share.lock().unwrap();
                 let mfr = share.cached_list().iter().find(|e| e.rid == rid).map(|e| e.manufacturer.clone());
@@ -210,8 +210,8 @@ pub fn load(src: &Sources, key: &str) -> Result<(String, Fixture, Vec<String>, S
             Ok((list_mfr.unwrap_or(imp.manufacturer), imp.fixture, imp.warnings, "GDTF Share".into()))
         }
         "avo" => {
-            let i: usize = id.parse().map_err(|_| "Ungültige ID")?;
-            let path = src.avo.lock().unwrap().as_ref().and_then(|x| x.entries.get(i).map(|e| e.path.clone())).ok_or("Avolites-Eintrag nicht gefunden")?;
+            let i: usize = id.parse().map_err(|_| crate::tr!("Ungültige ID", "Invalid ID"))?;
+            let path = src.avo.lock().unwrap().as_ref().and_then(|x| x.entries.get(i).map(|e| e.path.clone())).ok_or_else(|| crate::tr!("Avolites-Eintrag nicht gefunden", "Avolites entry not found"))?;
             let txt = String::from_utf8_lossy(&std::fs::read(&path).map_err(|e| format!("{path}: {e}"))?).into_owned();
             let c = avo::import_xml(&txt)?;
             let file = Path::new(&path).file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or(path);
@@ -246,6 +246,7 @@ pub fn import(ws: &mut Workspace, src: &Sources, keys: &[String]) -> Vec<ImportR
                 modes: 0,
                 replaced: false,
                 messages: vec![e],
+                origin: None,
             },
         })
         .collect()

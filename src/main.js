@@ -22,7 +22,7 @@ const state = {
 
 // ---------- Hilfen ----------
 async function errorBox(e) {
-  await dialog.message(String(e), { title: "Fehler", kind: "error" });
+  await dialog.message(String(e), { title: t("Fehler"), kind: "error" });
 }
 function fmtBytes(n) {
   return n > 1048576 ? (n / 1048576).toFixed(2) + " MB" : (n / 1024).toFixed(1) + " kB";
@@ -42,8 +42,8 @@ function setTree(tree) {
   for (const k of [...state.excludedFix]) if (!keys.has(k)) state.excludedFix.delete(k);
   $("mfrList").innerHTML = tree.manufacturers.map((m) => `<option value="${esc(m.name)}">`).join("");
   $("baseInfo").textContent = tree.has_base
-    ? `Basis: ${tree.source} (${tree.date}) – ${tree.base_path ?? ""}`
-    : "Keine Basis-Library geladen";
+    ? t("Basis: {source} ({date}) – {path}", { source: tree.source, date: tree.date, path: tree.base_path ?? "" })
+    : t("Keine Basis-Library geladen");
   renderTree();
   scheduleStats();
 }
@@ -103,15 +103,15 @@ function renderTree() {
 }
 function renderLibraryTree() {
   const el = $("tree");
-  const t = state.tree;
-  if (!t || t.manufacturers.length === 0) {
-    el.innerHTML = `<div class="empty">Noch keine Library geladen.<br>Lade die <b>LIBRARY.SFL</b> von Swisson als Basis<br>oder starte mit eigenen Fixtures.</div>`;
+  const tree = state.tree;
+  if (!tree || tree.manufacturers.length === 0) {
+    el.innerHTML = `<div class="empty">${t("Noch keine Library geladen.<br>Lade die <b>LIBRARY.SFL</b> von Swisson als Basis<br>oder starte mit eigenen Fixtures.")}</div>`;
     return;
   }
   const q = $("search").value.trim().toLowerCase();
   const filter = $("filter").value;
   const parts = [];
-  for (const m of t.manufacturers) {
+  for (const m of tree.manufacturers) {
     const vis = m.fixtures.filter((f) => fixVisible(m, f, q, filter));
     const mfrMatch = q && m.name.toLowerCase().includes(q);
     if (vis.length === 0 && !(mfrMatch && filter === "all")) continue;
@@ -130,8 +130,8 @@ function renderLibraryTree() {
         const sel = fixSelected(m.name, f.name);
         const act = state.active && state.active.manufacturer === m.name && state.active.name === f.name;
         let badges = "";
-        if (ORIGIN_BADGE[f.origin]) badges += `<span class="badge ${ORIGIN_BADGE[f.origin][0]}">${ORIGIN_BADGE[f.origin][1]}</span>`;
-        if (f.overrides_base) badges += `<span class="badge override" title="Ersetzt das Fixture aus der Basis-Library">ERSETZT</span>`;
+        badges += badgeHtml(f.origin);
+        if (f.overrides_base) badges += `<span class="badge override" title="${t("Ersetzt das Fixture aus der Basis-Library")}">${t("ERSETZT")}</span>`;
         parts.push(`<div class="fix ${sel ? "" : "excluded"} ${act ? "active" : ""}" data-m="${esc(m.name)}" data-f="${esc(f.name)}">
           <input type="checkbox" data-act="fix" ${sel ? "checked" : ""}>
           <span class="name" data-act="show" title="${esc(f.name)}">${esc(f.name)}</span>${badges}
@@ -141,7 +141,7 @@ function renderLibraryTree() {
     }
     parts.push(`</div>`);
   }
-  el.innerHTML = parts.join("") || `<div class="empty">Keine Treffer.</div>`;
+  el.innerHTML = parts.join("") || `<div class="empty">${t("Keine Treffer.")}</div>`;
   el.querySelectorAll('input[data-mixed="1"]').forEach((cb) => (cb.indeterminate = true));
 }
 function mfrByName(name) {
@@ -191,29 +191,33 @@ function rangesHtml(rs, limit = 12) {
   if (!rs) return "";
   const items = rs.map((r) => `<span><b>${r.from === r.to ? r.from : r.from + "–" + r.to}</b>${esc(r.name)}</span>`);
   if (items.length <= limit) return `<div class="ranges">${items.join("")}</div>`;
-  return `<div class="ranges">${items.slice(0, limit).join("")}<span class="more" data-all="${esc(JSON.stringify(rs))}">+${items.length - limit} weitere</span></div>`;
+  return `<div class="ranges">${items.slice(0, limit).join("")}<span class="more" data-all="${esc(JSON.stringify(rs))}">${t("+{n} weitere", { n: items.length - limit })}</span></div>`;
 }
-const ORIGIN_LABEL = {
+const ORIGIN_LABEL_DE = {
   base: "Swisson-Basis",
   gdtf: "GDTF-Import",
   custom: "Eigenes Fixture",
   qlc: "QLC+ Library",
   ofl: "Open Fixture Library",
-  ma2: "grandMA2-Import",
+  ma2: "grandMA2-XML-Import",
   avo: "Avolites-Import",
   share: "GDTF Share",
 };
+const originLabel = (o) => (ORIGIN_LABEL_DE[o] ? t(ORIGIN_LABEL_DE[o]) : o);
+// Titel des Import-Berichts je Quelle
+const IMPORT_TITLE_DE = { gdtf: "GDTF-Import", share: "GDTF-Share-Import", ma2: "grandMA2-XML-Import", qlc: "QLC+-Import", ofl: "OFL-Import", avo: "Avolites-Import" };
 const ORIGIN_BADGE = { gdtf: ["gdtf", "GDTF"], share: ["gdtf", "GDTF SHARE"], custom: ["custom", "EIGEN"], qlc: ["lib", "QLC+"], ofl: ["lib", "OFL"], ma2: ["ma2", "MA2"], avo: ["lib", "AVO"] };
+const badgeHtml = (o) => (ORIGIN_BADGE[o] ? `<span class="badge ${ORIGIN_BADGE[o][0]}">${t(ORIGIN_BADGE[o][1])}</span>` : "");
 function modeTabsHtml(fx, active) {
   return `<div class="mode-tabs">${fx.modes.map((m, i) => `<button data-mi="${i}" class="${i === active ? "active" : ""}">${esc(m.name)}<small>${m.channels.length}ch${m.personality ? " · P" + m.personality : ""}</small></button>`).join("")}</div>`;
 }
 function channelTableHtml(mode) {
   const rows = mode.channels.map((c, i) => `<tr class="${c.byte > 0 ? "fine" : ""}">
       <td class="dmx">${i + 1}</td>
-      <td>${c.attr ? esc(c.attr) : '<span style="color:var(--muted)">(leer)</span>'}</td>
+      <td>${c.attr ? esc(c.attr) : `<span style="color:var(--muted)">${t("(leer)")}</span>`}</td>
       <td class="byte">${["Coarse", "Fine", "Ultra", "Uber"][c.byte] ?? c.byte}</td>
       <td>${rangesHtml(c.ranges)}</td></tr>`).join("");
-  return `<table class="channels"><thead><tr><th>DMX</th><th>Attribut</th><th>Byte</th><th>Ranges</th></tr></thead><tbody>${rows}</tbody></table>`;
+  return `<table class="channels"><thead><tr><th>DMX</th><th>${t("Attribut")}</th><th>Byte</th><th>Ranges</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 function bindMoreRanges(root) {
   root.querySelectorAll(".ranges .more").forEach((s) => (s.onclick = () => (s.parentElement.outerHTML = rangesHtml(JSON.parse(s.dataset.all), 9999))));
@@ -231,7 +235,7 @@ async function showFixture(manufacturer, name, modeIdx = 0) {
   const mode = fx.modes[state.activeMode];
   const rdm = fx.rdm_manufacturer || fx.rdm_model
     ? `<span class="badge rdm">RDM ${fx.rdm_manufacturer.toString(16).toUpperCase().padStart(4, "0")}:${fx.rdm_model.toString(16).toUpperCase().padStart(4, "0")}</span>` : "";
-  const origin = ORIGIN_LABEL[fx.origin] ?? fx.origin;
+  const origin = originLabel(fx.origin);
   const isExtra = fx.origin !== "base";
   $("detail").innerHTML = `
     <div class="detail-head">
@@ -240,8 +244,8 @@ async function showFixture(manufacturer, name, modeIdx = 0) {
         <div class="sub">${esc(manufacturer)} · ${origin} ${rdm}</div>
       </div>
       <div class="actions">
-        <button id="dEdit">${isExtra ? "Bearbeiten" : "Als Vorlage kopieren"}</button>
-        ${isExtra ? `<button id="dDelete" class="danger">Entfernen</button>` : ""}
+        <button id="dEdit">${isExtra ? t("Bearbeiten") : t("Als Vorlage kopieren")}</button>
+        ${isExtra ? `<button id="dDelete" class="danger">${t("Entfernen")}</button>` : ""}
       </div>
     </div>
     ${modeTabsHtml(fx, state.activeMode)}
@@ -251,11 +255,11 @@ async function showFixture(manufacturer, name, modeIdx = 0) {
   $("dEdit").onclick = () => openBuilder(fx, manufacturer, isExtra);
   if (isExtra) {
     $("dDelete").onclick = async () => {
-      const ok = await dialog.ask(`"${fx.name}" aus dem Projekt entfernen?${fx.origin === "custom" ? "\nDas eigene Fixture geht dabei verloren." : ""}`, { title: "Entfernen", kind: "warning" });
+      const ok = await dialog.ask(t("\"{name}\" aus dem Projekt entfernen?", { name: fx.name }) + (fx.origin === "custom" ? "\n" + t("Das eigene Fixture geht dabei verloren.") : ""), { title: t("Entfernen"), kind: "warning" });
       if (!ok) return;
       setTree(await invoke("delete_extra", { manufacturer, name: fx.name }));
       state.active = null;
-      $("detail").innerHTML = `<div class="empty">Fixture entfernt.</div>`;
+      $("detail").innerHTML = `<div class="empty">${t("Fixture entfernt.")}</div>`;
       renderTree();
     };
   }
@@ -274,8 +278,8 @@ async function updateStats() {
   try {
     const s = await invoke("stats", { options: exportOptions() });
     if (seq !== statsSeq) return; // veraltete Antwort ignorieren
-    let txt = `${s.manufacturers} Hersteller · ${s.fixtures} Fixtures · ${s.modes} Modes · ${fmtBytes(s.bytes)}`;
-    if (s.new_attributes.length) txt += ` · <span class="warn" title="${esc(s.new_attributes.join(", "))}">${s.new_attributes.length} neue Attribute</span>`;
+    let txt = t("{m} Hersteller · {f} Fixtures · {mo} Modes · {size}", { m: s.manufacturers, f: s.fixtures, mo: s.modes, size: fmtBytes(s.bytes) });
+    if (s.new_attributes.length) txt += ` · <span class="warn" title="${esc(s.new_attributes.join(", "))}">${t("{n} neue Attribute", { n: s.new_attributes.length })}</span>`;
     $("stats").innerHTML = txt;
   } catch (e) {
     if (seq !== statsSeq) return;
@@ -306,9 +310,13 @@ $("btnLoadBase").onclick = async () => {
 // Import-Ergebnis anzeigen und importierte Fixtures auswählen
 async function applyImport(reports) {
   if (!reports.length) return;
+  // Titel nach Quelle: bei einer einzigen Quelle z.B. „grandMA2-XML-Import“, sonst „Import“
+  const origins = [...new Set(reports.filter((r) => r.ok && r.origin).map((r) => r.origin))];
+  $("importTitle").textContent = origins.length === 1 && IMPORT_TITLE_DE[origins[0]] ? t(IMPORT_TITLE_DE[origins[0]]) : t("Import");
+  const multi = origins.length > 1;
   $("importList").innerHTML = reports.map((r) => r.ok
-    ? `<div class="imp"><div class="t">${esc(r.manufacturer)} / ${esc(r.fixture)}</div>
-        <div class="s">${esc(r.file)} · ${r.modes} ${r.modes === 1 ? "Mode" : "Modes"}${r.gdtf_manufacturer !== r.manufacturer ? ` · Hersteller in der Quelle: „${esc(r.gdtf_manufacturer)}“` : ""}${r.replaced ? " · ersetzt bestehendes Fixture" : ""}</div>
+    ? `<div class="imp"><div class="t">${esc(r.manufacturer)} / ${esc(r.fixture)}${multi ? " " + badgeHtml(r.origin) : ""}</div>
+        <div class="s">${esc(r.file)} · ${r.modes} ${r.modes === 1 ? "Mode" : "Modes"}${r.gdtf_manufacturer !== r.manufacturer ? " · " + t("Hersteller in der Quelle: „{m}“", { m: esc(r.gdtf_manufacturer) }) : ""}${r.replaced ? " · " + t("ersetzt bestehendes Fixture") : ""}</div>
         ${r.messages.length ? `<ul>${r.messages.map((m) => `<li>${esc(m)}</li>`).join("")}</ul>` : ""}</div>`
     : `<div class="imp"><div class="t err">${esc(r.file)}</div><div class="s">${esc(r.messages.join("; "))}</div></div>`).join("");
   $("importReport").showModal();
@@ -343,7 +351,7 @@ async function openFinder() {
   runFinderSearch();
   // Gespeicherte GDTF-Share-Zugangsdaten automatisch verwenden
   if (finder.info && !finder.info.share.logged_in && finder.info.share.stored) {
-    setShareBusy("Anmelden bei GDTF Share …");
+    setShareBusy(t("Anmelden bei GDTF Share …"));
     try {
       await invoke("share_login_stored");
     } catch (e) {
@@ -360,8 +368,8 @@ async function refreshFinderInfo() {
     return;
   }
   const i = finder.info;
-  $("finderSources").innerHTML = "Eingebaut: " + i.catalog.sources
-    .map((s) => `${esc(s.name)} (${s.count}, ${esc(s.license)}, Stand ${esc(s.date)})`).join(" · ");
+  $("finderSources").innerHTML = t("Eingebaut:") + " " + i.catalog.sources
+    .map((s) => `${esc(s.name)} (${s.count}, ${esc(s.license)}, ${t("Stand {d}", { d: esc(s.date) })})`).join(" · ");
   renderSourceBar();
 }
 function setShareBusy(text) {
@@ -375,35 +383,35 @@ function renderSourceBar() {
   if (!i) return;
   const sh = i.share;
   $("srcShare").innerHTML = sh.logged_in
-    ? `<b>GDTF Share</b> angemeldet als ${esc(sh.user ?? "")} · ${sh.entries} Revisionen
-       <button class="small" id="shareRefresh">Aktualisieren</button>
-       <button class="small" id="shareLogout">Abmelden</button>`
-    : `<b>GDTF Share</b> nicht angemeldet <button class="small accent" id="shareLoginBtn">Anmelden</button>`;
+    ? `<b>GDTF Share</b> ${t("angemeldet als {u} · {n} Revisionen", { u: esc(sh.user ?? ""), n: sh.entries })}
+       <button class="small" id="shareRefresh">${t("Aktualisieren")}</button>
+       <button class="small" id="shareLogout">${t("Abmelden")}</button>`
+    : `<b>GDTF Share</b> ${t("nicht angemeldet")} <button class="small accent" id="shareLoginBtn">${t("Anmelden")}</button>`;
   $("srcAvo").innerHTML = i.avo
-    ? `<b>Avolites</b> ${i.avo.count} Fixtures <span class="muted" title="${esc(i.avo.folder)}">(eingelesen ${esc(i.avo.created)})</span>
-       <button class="small" id="avoPick">Neu einlesen</button>
-       <button class="small" id="avoClear">Entfernen</button>`
-    : `<b>Avolites</b> keine Library <button class="small" id="avoPick">Library-Ordner wählen</button>`;
+    ? `<b>Avolites</b> ${i.avo.count} Fixtures <span class="muted" title="${esc(i.avo.folder)}">${t("(eingelesen {d})", { d: esc(i.avo.created) })}</span>
+       <button class="small" id="avoPick">${t("Neu einlesen")}</button>
+       <button class="small" id="avoClear">${t("Entfernen")}</button>`
+    : `<b>Avolites</b> ${t("keine Library")} <button class="small" id="avoPick">${t("Library-Ordner wählen")}</button>`;
   $("shareLoginBtn") && ($("shareLoginBtn").onclick = () => $("shareLogin").showModal());
   $("shareRefresh") && ($("shareRefresh").onclick = async () => {
-    setShareBusy("Lade Liste …");
+    setShareBusy(t("Lade Liste …"));
     try { await invoke("share_refresh"); } catch (e) { shareError(e); }
     await refreshFinderInfo();
     runFinderSearch();
   });
   $("shareLogout") && ($("shareLogout").onclick = async () => {
-    const forget = i.share.stored && (await dialog.ask("Gespeicherte Zugangsdaten auch aus dem Schlüsselbund löschen?", { title: "GDTF Share abmelden", kind: "info" }));
+    const forget = i.share.stored && (await dialog.ask(t("Gespeicherte Zugangsdaten auch aus dem Schlüsselbund löschen?"), { title: t("GDTF Share abmelden"), kind: "info" }));
     await invoke("share_logout", { forget: !!forget });
     await refreshFinderInfo();
     runFinderSearch();
   });
   $("avoPick").onclick = async () => {
-    const folder = await dialog.open({ directory: true, multiple: false, title: "Ordner mit der entpackten Titan Fixture Library wählen" });
+    const folder = await dialog.open({ directory: true, multiple: false, title: t("Ordner mit der entpackten Titan Fixture Library wählen") });
     if (!folder) return;
-    $("srcAvo").innerHTML = `<span class="spin"></span> Lese Avolites-Library ein … (bei rund 20 000 Dateien kann das eine Weile dauern)`;
+    $("srcAvo").innerHTML = `<span class="spin"></span> ${t("Lese Avolites-Library ein … (bei rund 20 000 Dateien kann das eine Weile dauern)")}`;
     try {
       const r = await invoke("avo_set_folder", { path: folder });
-      if (r.errors) dialog.message(`${r.count} Fixtures eingelesen, ${r.errors} Dateien konnten nicht gelesen werden.`, { title: "Avolites", kind: "info" });
+      if (r.errors) dialog.message(t("{n} Fixtures eingelesen, {e} Dateien konnten nicht gelesen werden.", { n: r.count, e: r.errors }), { title: "Avolites", kind: "info" });
     } catch (e) {
       dialog.message(String(e), { title: "Avolites", kind: "error" });
     }
@@ -423,7 +431,7 @@ $("shareLoginForm").addEventListener("submit", async (ev) => {
   if (!user || !password) return;
   $("shareLoginMsg").textContent = "";
   $("shareLoginGo").disabled = true;
-  $("shareLoginGo").textContent = "Anmelden …";
+  $("shareLoginGo").textContent = t("Anmelden …");
   try {
     await invoke("share_login", { user, password, remember: $("shareRemember").checked });
     $("sharePass").value = "";
@@ -434,7 +442,7 @@ $("shareLoginForm").addEventListener("submit", async (ev) => {
     $("shareLoginMsg").textContent = String(e);
   } finally {
     $("shareLoginGo").disabled = false;
-    $("shareLoginGo").textContent = "Anmelden";
+    $("shareLoginGo").textContent = t("Anmelden");
   }
 });
 $("shareLoginCancel").onclick = () => $("shareLogin").close();
@@ -457,7 +465,7 @@ async function runFinderSearch() {
   const source = $("finderSource").value || null;
   if (q.length < 2) {
     finder.hits = [];
-    $("finderResults").innerHTML = `<div class="empty">Mindestens 2 Zeichen eingeben, z.B. „MAC 250“ oder „Robin 600“.</div>`;
+    $("finderResults").innerHTML = `<div class="empty">${t("Mindestens 2 Zeichen eingeben, z.B. „MAC 250“ oder „Robin 600“.")}</div>`;
     updateFinderCount();
     return;
   }
@@ -470,36 +478,36 @@ async function runFinderSearch() {
 function renderFinderResults() {
   if (finder.hits.length === 0) {
     const tips = [];
-    if (finder.info && !finder.info.share.logged_in) tips.push("bei GDTF Share anmelden");
-    if (finder.info && !finder.info.avo) tips.push("eine Avolites-Library einlesen");
-    $("finderResults").innerHTML = `<div class="empty">Keine Treffer.${tips.length ? `<br>Tipp: ${tips.join(" oder ")} – siehe oben.` : ""}</div>`;
+    if (finder.info && !finder.info.share.logged_in) tips.push(t("bei GDTF Share anmelden"));
+    if (finder.info && !finder.info.avo) tips.push(t("eine Avolites-Library einlesen"));
+    $("finderResults").innerHTML = `<div class="empty">${t("Keine Treffer.")}${tips.length ? "<br>" + t("Tipp: {tips} – siehe oben.", { tips: tips.join(t(" oder ")) }) : ""}</div>`;
     updateFinderCount();
     return;
   }
   $("finderResults").innerHTML = finder.hits.map((h) => {
     const modes = h.modes.map(([n, c]) => `${esc(n)} (${c})`).join(", ");
     const up = h.by_manufacturer == null ? "" : h.by_manufacturer
-      ? `<span class="badge rdm" title="Vom Hersteller auf GDTF Share hochgeladen">HERSTELLER</span>`
-      : `<span class="badge custom" title="Von einem User auf GDTF Share hochgeladen">USER</span>`;
+      ? `<span class="badge rdm" title="${t("Vom Hersteller auf GDTF Share hochgeladen")}">${t("HERSTELLER")}</span>`
+      : `<span class="badge custom" title="${t("Von einem User auf GDTF Share hochgeladen")}">USER</span>`;
     return `<div class="hit ${finder.active === h.key ? "active" : ""}" data-key="${esc(h.key)}">
       <input type="checkbox" data-act="sel" ${finder.selected.has(h.key) ? "checked" : ""}>
       <div class="hit-main">
         <div class="hit-title"><b>${esc(h.manufacturer)}</b> ${esc(h.name)}
           <span class="badge lib">${SOURCE_LABEL[h.source] ?? h.source}</span>${up}
-          ${h.in_base ? `<span class="badge override" title="Ein Fixture mit diesem Namen ist bereits in der Swisson-Basis">IN BASIS</span>` : ""}
-          ${h.in_project ? `<span class="badge custom">IM PROJEKT</span>` : ""}</div>
+          ${h.in_base ? `<span class="badge override" title="${t("Ein Fixture mit diesem Namen ist bereits in der Swisson-Basis")}">${t("IN BASIS")}</span>` : ""}
+          ${h.in_project ? `<span class="badge custom">${t("IM PROJEKT")}</span>` : ""}</div>
         ${h.info ? `<div class="hit-modes">${esc(h.info)}</div>` : ""}
         <div class="hit-modes">${h.modes.length} ${h.modes.length === 1 ? "Mode" : "Modes"}: ${modes}</div>
       </div>
     </div>`;
-  }).join("") + (finder.hits.length >= 400 ? `<div class="empty">Mehr als 400 Treffer – Suche verfeinern.</div>` : "");
+  }).join("") + (finder.hits.length >= 400 ? `<div class="empty">${t("Mehr als 400 Treffer – Suche verfeinern.")}</div>` : "");
   updateFinderCount();
 }
 function updateFinderCount() {
   const n = finder.selected.size;
-  $("finderCount").textContent = n ? `${n} ausgewählt` : "";
+  $("finderCount").textContent = n ? t("{n} ausgewählt", { n }) : "";
   $("finderImport").disabled = n === 0;
-  $("finderImport").textContent = n > 1 ? `${n} Fixtures importieren` : "Importieren";
+  $("finderImport").textContent = n > 1 ? t("{n} Fixtures importieren", { n }) : t("Importieren");
 }
 $("finderQuery").addEventListener("input", scheduleFinderSearch);
 $("finderSource").addEventListener("change", runFinderSearch);
@@ -527,7 +535,7 @@ $("finderResults").addEventListener("dblclick", (ev) => {
 async function showFinderPreview() {
   const key = finder.active;
   if (!finder.preview) {
-    $("finderPreview").innerHTML = `<div class="empty"><span class="spin"></span> ${key.startsWith("share:") ? "Lade GDTF von GDTF Share …" : "Lade Vorschau …"}</div>`;
+    $("finderPreview").innerHTML = `<div class="empty"><span class="spin"></span> ${key.startsWith("share:") ? t("Lade GDTF von GDTF Share …") : t("Lade Vorschau …")}</div>`;
     try {
       const p = await invoke("finder_preview", { key });
       if (finder.active !== key) return;
@@ -541,7 +549,7 @@ async function showFinderPreview() {
   const mode = fx.modes[finder.activeMode];
   $("finderPreview").innerHTML = `
     <div class="detail-head"><div><h1>${esc(fx.name)}</h1>
-      <div class="sub">${esc(manufacturer)} · ${ORIGIN_LABEL[fx.origin] ?? fx.origin}${fx.rdm_model ? ` <span class="badge rdm">RDM ${fx.rdm_manufacturer.toString(16).toUpperCase().padStart(4, "0")}:${fx.rdm_model.toString(16).toUpperCase().padStart(4, "0")}</span>` : ""}</div></div></div>
+      <div class="sub">${esc(manufacturer)} · ${originLabel(fx.origin)}${fx.rdm_model ? ` <span class="badge rdm">RDM ${fx.rdm_manufacturer.toString(16).toUpperCase().padStart(4, "0")}:${fx.rdm_model.toString(16).toUpperCase().padStart(4, "0")}</span>` : ""}</div></div></div>
     ${warnings.length ? `<ul class="warnlist">${warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}
     ${modeTabsHtml(fx, finder.activeMode)}
     ${channelTableHtml(mode)}`;
@@ -554,7 +562,7 @@ async function showFinderPreview() {
 async function importFinderSelection() {
   if (finder.selected.size === 0) return;
   $("finderImport").disabled = true;
-  $("finderImport").textContent = "Importiere …";
+  $("finderImport").textContent = t("Importiere …");
   let reports;
   try {
     reports = await invoke("finder_import", { keys: [...finder.selected] });
@@ -598,17 +606,17 @@ try {
 }
 
 $("btnExport").onclick = async () => {
-  if (!state.tree || state.tree.manufacturers.length === 0) return errorBox("Nichts zu exportieren – zuerst Basis-Library laden oder Fixtures hinzufügen.");
+  if (!state.tree || state.tree.manufacturers.length === 0) return errorBox(t("Nichts zu exportieren – zuerst Basis-Library laden oder Fixtures hinzufügen."));
   const n = new TextEncoder().encode($("headerName").value).length;
-  if (n > 31) return errorBox("Der Library-Name ist zu lang (max. 31 Byte).");
+  if (n > 31) return errorBox(t("Der Library-Name ist zu lang (max. 31 Byte)."));
   const path = await dialog.save({ defaultPath: "LIBRARY.SFL", filters: [{ name: "Swisson Library", extensions: ["SFL"] }] });
   if (!path) return;
   try {
     const s = await invoke("export_library", { path, options: exportOptions() });
     const fname = path.split(/[\\/]/).pop();
-    let msg = `${s.fixtures} Fixtures in ${s.manufacturers} Herstellern exportiert (${fmtBytes(s.bytes)}).`;
-    if (fname !== "LIBRARY.SFL") msg += `\n\nAchtung: Der XMT-500 lädt die Datei nur, wenn sie exakt "LIBRARY.SFL" heisst.`;
-    if (s.new_attributes.length) msg += `\n\nNeue Attribute (nicht in der Swisson-Tabelle): ${s.new_attributes.join(", ")}`;
+    let msg = t("{f} Fixtures in {m} Herstellern exportiert ({size}).", { f: s.fixtures, m: s.manufacturers, size: fmtBytes(s.bytes) });
+    if (fname !== "LIBRARY.SFL") msg += "\n\n" + t("Achtung: Der XMT-500 lädt die Datei nur, wenn sie exakt \"LIBRARY.SFL\" heisst.");
+    if (s.new_attributes.length) msg += "\n\n" + t("Neue Attribute (nicht in der Swisson-Tabelle): {list}", { list: s.new_attributes.join(", ") });
     dialog.message(msg, { title: "Export", kind: "info" });
   } catch (e) {
     errorBox(e);
@@ -618,7 +626,7 @@ $("btnExport").onclick = async () => {
 // ---------- Direkt auf den XMT ----------
 let xmtTargets = [];
 async function searchXmt() {
-  $("xmtBody").innerHTML = `<p class="hint">Suche XMT …</p>`;
+  $("xmtBody").innerHTML = `<p class="hint">${t("Suche XMT …")}</p>`;
   $("xmtGo").disabled = true;
   try {
     xmtTargets = await invoke("find_xmt");
@@ -626,13 +634,13 @@ async function searchXmt() {
     xmtTargets = [];
   }
   if (xmtTargets.length === 0) {
-    $("xmtBody").innerHTML = `<p>Kein XMT gefunden.</p>
+    $("xmtBody").innerHTML = `<p>${t("Kein XMT gefunden.")}</p>
       <ol>
-        <li>XMT per USB mit dem Computer verbinden</li>
-        <li>Am XMT den Massenspeicher-Modus aktivieren</li>
-        <li>Warten, bis das Laufwerk erscheint, dann „Erneut suchen“</li>
+        <li>${t("XMT per USB mit dem Computer verbinden")}</li>
+        <li>${t("Am XMT den Massenspeicher-Modus aktivieren")}</li>
+        <li>${t("Warten, bis das Laufwerk erscheint, dann „Erneut suchen“")}</li>
       </ol>
-      <p class="hint">Erkannt wird ein Laufwerk mit einem Ordner <b>FIXTURES</b>.</p>`;
+      <p class="hint">${t("Erkannt wird ein Laufwerk mit einem Ordner <b>FIXTURES</b>.")}</p>`;
     return;
   }
   $("xmtBody").innerHTML = xmtTargets.map((t, i) => `<label class="target">
@@ -640,17 +648,17 @@ async function searchXmt() {
       <span><b>${esc(t.volume)}</b>
         <small>${esc(t.fixtures_dir)}</small>
         <small>${t.existing_bytes != null
-          ? `Vorhandene Library: ${esc(t.existing_name || "ohne Namen")} (${fmtBytes(t.existing_bytes)}) – wird vorher auf dem Computer gesichert`
-          : "Noch keine LIBRARY.SFL vorhanden"}</small></span>
-    </label>`).join("") + `<p class="hint">Neue Library: „${esc($("headerName").value || "ohne Namen")}“ · ${$("stats").textContent}</p>`
+          ? tr("Vorhandene Library: {name} ({size}) – wird vorher auf dem Computer gesichert", { name: esc(t.existing_name || tr("ohne Namen")), size: fmtBytes(t.existing_bytes) })
+          : tr("Noch keine LIBRARY.SFL vorhanden")}</small></span>
+    </label>`).join("") + `<p class="hint">${tr("Neue Library: „{name}“", { name: esc($("headerName").value || tr("ohne Namen")) })} · ${$("stats").textContent}</p>`
     + (state.patch.length
-      ? `<label class="check"><input type="checkbox" id="xmtWithPatch" checked> Patch mitübertragen (${state.patch.length} Fixtures → PATCH/PATCH.BIN, bestehender Patch wird gesichert)</label>`
+      ? `<label class="check"><input type="checkbox" id="xmtWithPatch" checked> ${tr("Patch mitübertragen ({n} Fixtures → PATCH/PATCH.BIN, bestehender Patch wird gesichert)", { n: state.patch.length })}</label>`
       : "");
   $("xmtGo").disabled = false;
 }
 $("btnXmt").onclick = async () => {
-  if (!state.tree || state.tree.manufacturers.length === 0) return errorBox("Nichts zu übertragen – zuerst Basis-Library laden oder Fixtures hinzufügen.");
-  if (new TextEncoder().encode($("headerName").value).length > 31) return errorBox("Der Library-Name ist zu lang (max. 31 Byte).");
+  if (!state.tree || state.tree.manufacturers.length === 0) return errorBox(t("Nichts zu übertragen – zuerst Basis-Library laden oder Fixtures hinzufügen."));
+  if (new TextEncoder().encode($("headerName").value).length > 31) return errorBox(t("Der Library-Name ist zu lang (max. 31 Byte)."));
   $("xmtDialog").showModal();
   await searchXmt();
 };
@@ -664,9 +672,9 @@ $("xmtGo").onclick = async () => {
   $("xmtGo").disabled = true;
   $("xmtRefresh").disabled = true;
   $("xmtCancel").disabled = true;
-  $("xmtBody").innerHTML = `<p>Übertrage auf <b>${esc(t.volume)}</b> – XMT nicht trennen.</p>
+  $("xmtBody").innerHTML = `<p>${tr("Übertrage auf <b>{v}</b> – XMT nicht trennen.", { v: esc(t.volume) })}</p>
     <div class="progress"><div class="progress-bar" id="xmtBar"></div></div>
-    <p class="hint" id="xmtPhase">Starte …</p>`;
+    <p class="hint" id="xmtPhase">${tr("Starte …")}</p>`;
   // Fortschritt aus dem Rust-Teil (Tauri-Channel); im Browser-Test ohne Channel
   const Channel = window.__TAURI__.core.Channel;
   const onProgress = Channel ? new Channel() : null;
@@ -674,10 +682,11 @@ $("xmtGo").onclick = async () => {
   try {
     const r = await invoke("export_to_xmt", { fixturesDir: t.fixtures_dir, options: exportOptions(), withPatch, onProgress });
     $("xmtDialog").close();
-    let msg = `${r.stats.fixtures} Fixtures in ${r.stats.manufacturers} Herstellern auf „${t.volume}“ übertragen (${fmtBytes(r.stats.bytes)}).\n\nBitte das Laufwerk jetzt sicher auswerfen, bevor du den XMT trennst.`;
-    if (r.backup) msg += `\n\nDie bisherige Library wurde gesichert:\n${r.backup}`;
-    if (r.patch_written) msg += `\n\nPatch übertragen (${state.patch.length} Fixtures).` + (r.patch_backup ? ` Bisheriger Patch gesichert:\n${r.patch_backup}` : "");
-    dialog.message(msg, { title: "Auf XMT übertragen", kind: "info" });
+    let msg = tr("{f} Fixtures in {m} Herstellern auf „{v}“ übertragen ({size}).", { f: r.stats.fixtures, m: r.stats.manufacturers, v: t.volume, size: fmtBytes(r.stats.bytes) })
+      + "\n\n" + tr("Bitte das Laufwerk jetzt sicher auswerfen, bevor du den XMT trennst.");
+    if (r.backup) msg += "\n\n" + tr("Die bisherige Library wurde gesichert:") + "\n" + r.backup;
+    if (r.patch_written) msg += "\n\n" + tr("Patch übertragen ({n} Fixtures).", { n: state.patch.length }) + (r.patch_backup ? " " + tr("Bisheriger Patch gesichert:") + "\n" + r.patch_backup : "");
+    dialog.message(msg, { title: tr("Auf XMT übertragen"), kind: "info" });
   } catch (e) {
     $("xmtDialog").close();
     errorBox(e);
@@ -693,7 +702,7 @@ function showXmtProgress(p) {
     const pct = Math.min(100, Math.round((p.done / p.total) * 100));
     bar.classList.remove("indeterminate");
     bar.style.width = pct + "%";
-    $("xmtPhase").textContent = `${p.phase} … ${pct} % (${fmtBytes(p.done)} von ${fmtBytes(p.total)})`;
+    $("xmtPhase").textContent = `${p.phase} … ${pct} % (${t("{a} von {b}", { a: fmtBytes(p.done), b: fmtBytes(p.total) })})`;
   } else {
     bar.classList.add("indeterminate");
     bar.style.width = "";
@@ -702,7 +711,7 @@ function showXmtProgress(p) {
 }
 
 $("btnSaveProject").onclick = async () => {
-  const path = await dialog.save({ defaultPath: state.projectPath ?? "Meine Library.sflproj", filters: [{ name: "SFL-Projekt", extensions: ["sflproj"] }] });
+  const path = await dialog.save({ defaultPath: state.projectPath ?? t("Meine Library") + ".sflproj", filters: [{ name: t("SFL-Projekt"), extensions: ["sflproj"] }] });
   if (!path) return;
   try {
     await invoke("save_project", {
@@ -718,7 +727,7 @@ $("btnSaveProject").onclick = async () => {
 };
 
 $("btnOpenProject").onclick = async () => {
-  const path = await dialog.open({ multiple: false, filters: [{ name: "SFL-Projekt", extensions: ["sflproj"] }] });
+  const path = await dialog.open({ multiple: false, filters: [{ name: t("SFL-Projekt"), extensions: ["sflproj"] }] });
   if (!path) return;
   try {
     const r = await invoke("load_project", { path });
@@ -731,7 +740,7 @@ $("btnOpenProject").onclick = async () => {
     $("headerName").dispatchEvent(new Event("input"));
     setAttrs(r.attrs);
     setTree(r.tree);
-    if (r.base_message) dialog.message(r.base_message + "\n\nBitte Basis-Library manuell laden.", { title: "Projekt", kind: "warning" });
+    if (r.base_message) dialog.message(r.base_message + "\n\n" + t("Bitte Basis-Library manuell laden."), { title: t("Projekt"), kind: "warning" });
   } catch (e) {
     errorBox(e);
   }
@@ -765,9 +774,9 @@ function parseRanges(txt) {
     const l = line.trim();
     if (!l) continue;
     const m = l.match(/^(\d{1,3})\s*(?:-\s*(\d{1,3}))?\s+(.+)$/);
-    if (!m) throw new Error(`Range-Zeile nicht lesbar: "${l}" (Format: von-bis Name)`);
+    if (!m) throw new Error(t("Range-Zeile nicht lesbar: \"{l}\" (Format: von-bis Name)", { l }));
     const from = +m[1], to = m[2] !== undefined ? +m[2] : from;
-    if (from > 255 || to > 255 || to < from) throw new Error(`Ungültiger Bereich: "${l}"`);
+    if (from > 255 || to > 255 || to < from) throw new Error(t("Ungültiger Bereich: \"{l}\"", { l }));
     out.push({ from, to, flags: 0, name: m[3] });
   }
   return out.length ? out : null;
@@ -788,9 +797,9 @@ function openBuilder(fx, manufacturer, isEdit) {
     ? fx.modes.map((m) => ({ name: m.name, personality: m.personality, logical: toLogical(m.channels) }))
     : [{ name: "Mode 1", personality: 0, logical: [{ attr: "Dimmer", bytes: 1, ranges: "" }] }];
   builder.cur = 0;
-  $("builderTitle").textContent = isEdit ? "Fixture bearbeiten" : fx ? "Neues Fixture (Vorlage)" : "Neues Fixture";
+  $("builderTitle").textContent = isEdit ? t("Fixture bearbeiten") : fx ? t("Neues Fixture (Vorlage)") : t("Neues Fixture");
   $("bMfr").value = manufacturer ?? "";
-  $("bName").value = fx ? (isEdit ? fx.name : fx.name + " (Kopie)") : "";
+  $("bName").value = fx ? (isEdit ? fx.name : fx.name + t(" (Kopie)")) : "";
   $("bRdmM").value = fx && fx.rdm_manufacturer ? fx.rdm_manufacturer.toString(16).toUpperCase().padStart(4, "0") : "";
   $("bRdmD").value = fx && fx.rdm_model ? fx.rdm_model.toString(16).toUpperCase().padStart(4, "0") : "";
   $("builderMsg").textContent = "";
@@ -803,7 +812,7 @@ function curMode() {
 function renderBuilder() {
   $("bModes").innerHTML = builder.modes.map((m, i) => {
     const fp = m.logical.reduce((s, l) => s + l.bytes, 0);
-    return `<li data-i="${i}" class="${i === builder.cur ? "active" : ""}"><span>${esc(m.name || "(ohne Name)")}</span><small>${fp}ch</small></li>`;
+    return `<li data-i="${i}" class="${i === builder.cur ? "active" : ""}"><span>${esc(m.name || t("(ohne Name)"))}</span><small>${fp}ch</small></li>`;
   }).join("");
   const m = curMode();
   $("bModeName").value = m.name;
@@ -815,20 +824,20 @@ function renderBuilder() {
     const dmx = l.bytes > 1 ? `${a}–${a + l.bytes - 1}` : `${a}`;
     return `<tr data-i="${i}">
       <td class="dmx">${dmx}</td>
-      <td><input class="attr" list="attrList" value="${esc(l.attr)}" data-f="attr" placeholder="Attribut"></td>
+      <td><input class="attr" list="attrList" value="${esc(l.attr)}" data-f="attr" placeholder="${t("Attribut")}"></td>
       <td><select data-f="bytes">${[1, 2, 3, 4].map((b) => `<option value="${b}" ${b === l.bytes ? "selected" : ""}>${RES[b]}</option>`).join("")}</select></td>
-      <td><textarea data-f="ranges" rows="${Math.max(1, l.ranges.split("\n").length)}" placeholder="z.B. 0-127 Aus">${esc(l.ranges)}</textarea></td>
-      <td class="ops"><button type="button" class="small" data-op="up" title="Nach oben">↑</button><button type="button" class="small" data-op="down" title="Nach unten">↓</button><button type="button" class="small danger" data-op="del" title="Löschen">✕</button></td>
+      <td><textarea data-f="ranges" rows="${Math.max(1, l.ranges.split("\n").length)}" placeholder="${t("z.B. 0-127 Aus")}">${esc(l.ranges)}</textarea></td>
+      <td class="ops"><button type="button" class="small" data-op="up" title="${t("Nach oben")}">↑</button><button type="button" class="small" data-op="down" title="${t("Nach unten")}">↓</button><button type="button" class="small danger" data-op="del" title="${t("Löschen")}">✕</button></td>
     </tr>`;
   }).join("");
-  $("bFootprint").textContent = `${addr - 1} Channels`;
+  $("bFootprint").textContent = t("{n} Channels", { n: addr - 1 });
   validateAttrInputs();
 }
 function validateAttrInputs() {
   const known = new Set(state.attrs);
   $("bChannels").querySelectorAll("input.attr").forEach((inp) => {
     inp.classList.toggle("invalid", !!inp.value && !known.has(inp.value.trim()));
-    inp.title = inp.classList.contains("invalid") ? "Attribut nicht in der Swisson-Tabelle – wird beim Export angehängt" : "";
+    inp.title = inp.classList.contains("invalid") ? t("Attribut nicht in der Swisson-Tabelle – wird beim Export angehängt") : "";
   });
 }
 $("bModes").addEventListener("click", (ev) => {
@@ -840,7 +849,7 @@ $("bModes").addEventListener("click", (ev) => {
 $("bModeName").addEventListener("input", (ev) => {
   curMode().name = ev.target.value;
   const li = $("bModes").children[builder.cur];
-  if (li) li.firstElementChild.textContent = ev.target.value || "(ohne Name)";
+  if (li) li.firstElementChild.textContent = ev.target.value || t("(ohne Name)");
 });
 $("bPers").addEventListener("input", (ev) => (curMode().personality = Math.max(0, Math.min(65535, +ev.target.value || 0))));
 $("bChannels").addEventListener("input", (ev) => {
@@ -885,7 +894,7 @@ $("bModeAdd").onclick = () => {
 };
 $("bModeDup").onclick = () => {
   const m = curMode();
-  builder.modes.splice(builder.cur + 1, 0, { name: m.name + " (Kopie)", personality: 0, logical: m.logical.map((l) => ({ ...l })) });
+  builder.modes.splice(builder.cur + 1, 0, { name: m.name + t(" (Kopie)"), personality: 0, logical: m.logical.map((l) => ({ ...l })) });
   builder.cur++;
   renderBuilder();
 };
@@ -906,31 +915,31 @@ $("builderForm").addEventListener("submit", async (ev) => {
     const hex = (v, label) => {
       v = v.trim();
       if (!v) return 0;
-      if (!/^[0-9a-fA-F]{1,4}$/.test(v)) throw new Error(`${label}: nur Hex-Zeichen (0-9, A-F), max. 4 Stellen`);
+      if (!/^[0-9a-fA-F]{1,4}$/.test(v)) throw new Error(t("{label}: nur Hex-Zeichen (0-9, A-F), max. 4 Stellen", { label }));
       return parseInt(v, 16);
     };
     const names = new Set();
     const modes = builder.modes.map((m) => {
       const name = m.name.trim();
-      if (!name) throw new Error("Jeder Mode braucht einen Namen");
-      if (names.has(name)) throw new Error(`Mode-Name "${name}" kommt doppelt vor`);
+      if (!name) throw new Error(t("Jeder Mode braucht einen Namen"));
+      if (names.has(name)) throw new Error(t("Mode-Name \"{name}\" kommt doppelt vor", { name }));
       names.add(name);
-      if (m.logical.length === 0) throw new Error(`Mode "${name}" hat keine Channels`);
-      if (m.logical.some((l) => !l.attr.trim())) throw new Error(`Mode "${name}": jeder Channel braucht ein Attribut`);
+      if (m.logical.length === 0) throw new Error(t("Mode \"{name}\" hat keine Channels", { name }));
+      if (m.logical.some((l) => !l.attr.trim())) throw new Error(t("Mode \"{name}\": jeder Channel braucht ein Attribut", { name }));
       const channels = toSfl(m.logical);
-      if (channels.length > 512) throw new Error(`Mode "${name}": mehr als 512 Channels`);
+      if (channels.length > 512) throw new Error(t("Mode \"{name}\": mehr als 512 Channels", { name }));
       return { name, personality: m.personality || 0, channels };
     });
     const fixture = {
       name: $("bName").value.trim(),
-      rdm_manufacturer: hex($("bRdmM").value, "RDM Hersteller-ID"),
-      rdm_model: hex($("bRdmD").value, "RDM Modell-ID"),
+      rdm_manufacturer: hex($("bRdmM").value, t("RDM Hersteller-ID")),
+      rdm_model: hex($("bRdmD").value, t("RDM Modell-ID")),
       modes,
       origin: builder.origin === "gdtf" ? "gdtf" : "custom",
     };
     const manufacturer = $("bMfr").value.trim();
-    if (new TextEncoder().encode(manufacturer).length > 47) throw new Error("Herstellername zu lang (max. 47 Byte)");
-    if (new TextEncoder().encode(fixture.name).length > 95) throw new Error("Fixture-Name zu lang (max. 95 Byte)");
+    if (new TextEncoder().encode(manufacturer).length > 47) throw new Error(t("Herstellername zu lang (max. 47 Byte)"));
+    if (new TextEncoder().encode(fixture.name).length > 95) throw new Error(t("Fixture-Name zu lang (max. 95 Byte)"));
     const tree = await invoke("save_fixture", { original: builder.original, manufacturer, fixture });
     setAttrs(await invoke("get_attrs"));
     state.expanded.add(manufacturer);
@@ -951,8 +960,47 @@ $("builderForm").addEventListener("submit", async (ev) => {
 
 $("btnNewFixture").onclick = () => openBuilder(null, "", false);
 
+// ---------- Sprache ----------
+function showDetailEmpty() {
+  $("detail").innerHTML = `<div class="empty">${t("Fixture im Baum anklicken, um die Modes und Channels zu sehen.")}</div>`;
+}
+// Alles neu zeichnen, was vom JS gerendert wird
+function refreshLanguage() {
+  if (state.tree) setTree(state.tree);
+  else renderTree();
+  if (state.active) showFixture(state.active.manufacturer, state.active.name, state.activeMode);
+  else showDetailEmpty();
+  updatePatchButton();
+  if ($("patchDialog").open) renderPatch();
+  if ($("finder").open) {
+    refreshFinderInfo();
+    if ($("finderQuery").value.trim().length < 2) runFinderSearch();
+    else renderFinderResults();
+    if (finder.preview) showFinderPreview();
+  }
+  updateFinderCount();
+  if ($("builder").open) renderBuilder();
+}
+$("lang").value = LANG;
+$("lang").addEventListener("change", async () => {
+  setLanguage($("lang").value);
+  try {
+    await invoke("set_language", { lang: LANG });
+  } catch (e) {
+    /* ältere Kerne ohne Sprachumschaltung */
+  }
+  refreshLanguage();
+});
+
 // Start
 (async () => {
+  translateStatic();
+  showDetailEmpty();
+  try {
+    await invoke("set_language", { lang: LANG });
+  } catch (e) {
+    /* ignorieren */
+  }
   try {
     setAttrs(await invoke("get_attrs"));
     setTree(await invoke("get_tree"));
@@ -965,16 +1013,16 @@ $("btnNewFixture").onclick = () => openBuilder(null, "", false);
 // ---------- Vorschau: was auf den XMT kommt ----------
 function renderPreview() {
   const el = $("preview");
-  const t = state.tree;
-  if (!t || t.manufacturers.length === 0) {
-    el.innerHTML = `<div class="empty">Hier erscheint alles, was ausgewählt ist und auf den XMT übertragen wird.</div>`;
+  const tree = state.tree;
+  if (!tree || tree.manufacturers.length === 0) {
+    el.innerHTML = `<div class="empty">${t("Hier erscheint alles, was ausgewählt ist und auf den XMT übertragen wird.")}</div>`;
     $("previewCount").textContent = "";
     return;
   }
   const q = $("previewSearch").value.trim().toLowerCase();
   let nm = 0, nf = 0;
   const parts = [];
-  for (const m of t.manufacturers) {
+  for (const m of tree.manufacturers) {
     const sel = m.fixtures.filter((f) => fixSelected(m.name, f.name));
     if (!sel.length) continue;
     nm++;
@@ -989,18 +1037,18 @@ function renderPreview() {
     if (open) {
       for (const f of vis) {
         const act = state.active && state.active.manufacturer === m.name && state.active.name === f.name;
-        const badge = ORIGIN_BADGE[f.origin] ? `<span class="badge ${ORIGIN_BADGE[f.origin][0]}">${ORIGIN_BADGE[f.origin][1]}</span>` : "";
+        const badge = badgeHtml(f.origin);
         parts.push(`<div class="fix ${act ? "active" : ""}" data-m="${esc(m.name)}" data-f="${esc(f.name)}">
           <span class="name" data-act="show" title="${esc(f.name)}">${esc(f.name)}</span>${badge}
           <span class="modes">${f.modes} ${f.modes === 1 ? "Mode" : "Modes"}</span>
-          <button class="icon small-x" data-act="remove" title="Nicht übertragen">✕</button>
+          <button class="icon small-x" data-act="remove" title="${t("Nicht übertragen")}">✕</button>
         </div>`);
       }
     }
     parts.push(`</div>`);
   }
-  $("previewCount").textContent = `${nm} Hersteller · ${nf} Fixtures`;
-  el.innerHTML = parts.join("") || `<div class="empty">${q ? "Keine Treffer." : "Nichts ausgewählt – links Hersteller oder Fixtures anhaken."}</div>`;
+  $("previewCount").textContent = t("{m} Hersteller · {f} Fixtures", { m: nm, f: nf });
+  el.innerHTML = parts.join("") || `<div class="empty">${q ? t("Keine Treffer.") : t("Nichts ausgewählt – links Hersteller oder Fixtures anhaken.")}</div>`;
 }
 $("previewSearch").addEventListener("input", renderPreview);
 $("preview").addEventListener("click", (ev) => {
@@ -1033,7 +1081,7 @@ function nextNumber() {
   return state.patch.reduce((mx, e) => Math.max(mx, e.number), 0) + 1;
 }
 function openPatch() {
-  if (!state.tree) return errorBox("Zuerst eine Library laden.");
+  if (!state.tree) return errorBox(t("Zuerst eine Library laden."));
   const opts = [];
   for (const m of state.tree.manufacturers) for (const f of m.fixtures) if (fixSelected(m.name, f.name)) opts.push(`<option value="${esc(m.name + PSEP + f.name)}">`);
   $("paFixtureList").innerHTML = opts.join("");
@@ -1059,7 +1107,7 @@ $("paFixture").addEventListener("input", async () => {
   try {
     const fx = await invoke("get_fixture", { manufacturer, name });
     patchFx = { manufacturer, fx };
-    $("paMode").innerHTML = fx.modes.map((mo, k) => `<option value="${k}">${esc(mo.name)} (${mo.channels.length} Kanäle)</option>`).join("");
+    $("paMode").innerHTML = fx.modes.map((mo, k) => `<option value="${k}">${esc(mo.name)} (${t("{n} Kanäle", { n: mo.channels.length })})</option>`).join("");
     $("paMode").disabled = false;
     $("paAdd").disabled = false;
   } catch (e) {
@@ -1074,7 +1122,7 @@ $("paAdd").onclick = () => {
   let num = Math.max(1, +$("paNum").value || nextNumber());
   const fp = mode.channels.length;
   if (addr + fp * count - 1 > 512) {
-    return dialog.message(`${count} × ${fp} Kanäle ab Adresse ${addr} passen nicht in ein Universum (max. 512).`, { title: "Patch", kind: "warning" });
+    return dialog.message(t("{count} × {fp} Kanäle ab Adresse {addr} passen nicht in ein Universum (max. 512).", { count, fp, addr }), { title: "Patch", kind: "warning" });
   }
   for (let i = 0; i < count; i++) {
     state.patch.push({ number: num++, manufacturer: patchFx.manufacturer, fixture: patchFx.fx.name, mode: mode.name, address: addr, footprint: fp, unknown: 1, reserved: [] });
@@ -1096,14 +1144,14 @@ function patchChanged(resetDefaults = false) {
   invoke("patch_set", { entries: state.patch });
 }
 function renderPatch() {
-  $("patchCount").textContent = state.patch.length ? `${state.patch.length} Fixtures` : "";
+  $("patchCount").textContent = state.patch.length ? t("{n} Fixtures", { n: state.patch.length }) : "";
   $("patchEmpty").hidden = state.patch.length > 0;
   $("patchRows").innerHTML = state.patch.map((e, i) => `<tr data-i="${i}">
       <td><input type="number" class="num" data-f="number" min="1" max="65535" value="${e.number}"></td>
       <td>${esc(e.manufacturer)}</td><td>${esc(e.fixture)}</td><td>${esc(e.mode)}</td>
       <td><input type="number" class="num" data-f="address" min="1" max="512" value="${e.address}"></td>
       <td class="dmx">${e.address + e.footprint - 1}</td><td class="dmx">${e.footprint}</td>
-      <td><button class="icon small-x" data-act="del" title="Entfernen">✕</button></td></tr>`).join("");
+      <td><button class="icon small-x" data-act="del" title="${t("Entfernen")}">✕</button></td></tr>`).join("");
   clearTimeout(patchTimer);
   patchTimer = setTimeout(checkPatch, 150);
 }
@@ -1115,7 +1163,7 @@ async function checkPatch() {
   const r = await invoke("patch_check", { entries: state.patch, options: exportOptions() });
   $("patchRows").querySelectorAll("tr").forEach((tr) => tr.classList.toggle("missing", r.missing.includes(+tr.dataset.i)));
   $("patchMsgs").innerHTML = [...r.errors.map((m) => `<div class="err">✕ ${esc(m)}</div>`), ...r.warnings.map((m) => `<div class="warnline">! ${esc(m)}</div>`)].join("")
-    || `<div class="okline">✓ Keine Konflikte, alle Fixtures sind in der Library.</div>`;
+    || `<div class="okline">✓ ${t("Keine Konflikte, alle Fixtures sind in der Library.")}</div>`;
 }
 $("patchRows").addEventListener("change", (ev) => {
   const f = ev.target.dataset.f;
@@ -1135,7 +1183,7 @@ $("patchRenumber").onclick = () => {
 };
 $("patchClear").onclick = async () => {
   if (!state.patch.length) return;
-  if (!(await dialog.ask(`Alle ${state.patch.length} Patch-Einträge entfernen?`, { title: "Patch", kind: "warning" }))) return;
+  if (!(await dialog.ask(t("Alle {n} Patch-Einträge entfernen?", { n: state.patch.length }), { title: "Patch", kind: "warning" }))) return;
   state.patch = [];
   patchChanged(true);
 };
@@ -1144,7 +1192,7 @@ $("patchOpen").onclick = async () => {
   if (!path) return;
   try {
     const entries = await invoke("patch_import", { path });
-    if (state.patch.length && !(await dialog.ask(`Aktuellen Patch (${state.patch.length} Einträge) durch ${entries.length} Einträge aus der Datei ersetzen?`, { title: "Patch öffnen", kind: "warning" }))) return;
+    if (state.patch.length && !(await dialog.ask(t("Aktuellen Patch ({a} Einträge) durch {b} Einträge aus der Datei ersetzen?", { a: state.patch.length, b: entries.length }), { title: t("Patch öffnen"), kind: "warning" }))) return;
     state.patch = entries;
     patchChanged(true);
   } catch (e) {
@@ -1157,7 +1205,7 @@ $("patchSave").onclick = async () => {
   try {
     await invoke("patch_set", { entries: state.patch });
     await invoke("patch_export", { path });
-    dialog.message(`${state.patch.length} Patch-Einträge gespeichert.\n\nAuf dem XMT gehört die Datei als PATCH.BIN in den Ordner PATCH.`, { title: "Patch", kind: "info" });
+    dialog.message(t("{n} Patch-Einträge gespeichert.", { n: state.patch.length }) + "\n\n" + t("Auf dem XMT gehört die Datei als PATCH.BIN in den Ordner PATCH."), { title: "Patch", kind: "info" });
   } catch (e) {
     errorBox(e);
   }

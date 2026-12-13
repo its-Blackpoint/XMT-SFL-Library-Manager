@@ -105,7 +105,7 @@ pub fn import_xml(xml: &str) -> Result<Converted, String> {
     let doc = parse_xml(xml)?;
     let root = doc.root_element();
     if !root.has_tag_name("FixtureDefinition") {
-        return Err("Keine QLC+-Fixture-Definition (FixtureDefinition fehlt)".into());
+        return Err(crate::tr!("Keine QLC+-Fixture-Definition (FixtureDefinition fehlt)", "Not a QLC+ fixture definition (FixtureDefinition missing)"));
     }
     let text = |tag: &str| {
         root.children()
@@ -119,7 +119,7 @@ pub fn import_xml(xml: &str) -> Result<Converted, String> {
     let model = text("Model");
     let typ = text("Type");
     if manufacturer.is_empty() || model.is_empty() {
-        return Err("Hersteller oder Modell fehlt".into());
+        return Err(crate::tr!("Hersteller oder Modell fehlt", "Manufacturer or model missing"));
     }
     let mix = if matches!(typ.as_str(), "Moving Head" | "Scanner") { Mix::Subtractive } else { Mix::Additive };
 
@@ -180,15 +180,15 @@ pub fn import_xml(xml: &str) -> Result<Converted, String> {
             slots.insert(num + 1, Channel { attr, byte: def.byte, ranges: def.ranges.clone() });
         }
         if !missing.is_empty() {
-            warnings.push(format!("Mode '{mname}': unbekannte Kanäle {}", missing.join(", ")));
+            warnings.push(crate::tr!("Mode '{mname}': unbekannte Kanäle {}", "Mode '{mname}': unknown channels {}", missing.join(", ")));
         }
         match build_mode(mname.clone(), slots) {
             Some(mo) => modes.push(mo),
-            None => warnings.push(format!("Mode '{mname}' übersprungen (leer oder > 512 Kanäle)")),
+            None => warnings.push(crate::tr!("Mode '{mname}' übersprungen (leer oder > 512 Kanäle)", "Mode '{mname}' skipped (empty or > 512 channels)")),
         }
     }
     if modes.is_empty() {
-        return Err("Keine verwendbaren Modes".into());
+        return Err(crate::tr!("Keine verwendbaren Modes", "No usable modes"));
     }
     Ok(Converted {
         manufacturer,

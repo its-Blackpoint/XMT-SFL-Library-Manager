@@ -59,9 +59,9 @@ fn text(v: &Value) -> String {
 
 pub fn parse_list(v: &Value) -> Result<Vec<ShareEntry>, String> {
     if v.get("result").and_then(|r| r.as_bool()) == Some(false) {
-        return Err(v.get("error").map(text).unwrap_or_else(|| "Unbekannter Fehler".into()));
+        return Err(v.get("error").map(text).unwrap_or_else(|| crate::tr!("Unbekannter Fehler", "Unknown error")));
     }
-    let list = v.get("list").and_then(|l| l.as_array()).ok_or("Antwort ohne Liste")?;
+    let list = v.get("list").and_then(|l| l.as_array()).ok_or_else(|| crate::tr!("Antwort ohne Liste", "Response without list"))?;
     Ok(list
         .iter()
         .filter_map(|e| {
@@ -100,7 +100,7 @@ struct StoredCredentials {
 pub fn save_credentials(user: &str, password: &str) -> Result<(), String> {
     let e = keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER).map_err(|e| e.to_string())?;
     let json = serde_json::to_string(&StoredCredentials { user: user.into(), password: password.into() }).unwrap();
-    e.set_password(&json).map_err(|e| format!("Zugangsdaten konnten nicht gespeichert werden: {e}"))
+    e.set_password(&json).map_err(|e| crate::tr!("Zugangsdaten konnten nicht gespeichert werden: {e}", "Credentials could not be saved: {e}"))
 }
 pub fn load_credentials() -> Option<(String, String)> {
     let e = keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER).ok()?;
@@ -146,11 +146,11 @@ fn error_text(e: ureq::Error) -> String {
             let body = resp.into_string().unwrap_or_default();
             let msg = serde_json::from_str::<Value>(&body).ok().and_then(|v| v.get("error").map(text)).unwrap_or(body);
             match code {
-                401 => format!("Nicht angemeldet oder falsche Zugangsdaten ({msg})"),
-                _ => format!("GDTF Share antwortet mit Fehler {code}: {msg}"),
+                401 => crate::tr!("Nicht angemeldet oder falsche Zugangsdaten ({msg})", "Not logged in or wrong credentials ({msg})"),
+                _ => crate::tr!("GDTF Share antwortet mit Fehler {code}: {msg}", "GDTF Share responded with error {code}: {msg}"),
             }
         }
-        ureq::Error::Transport(t) => format!("GDTF Share nicht erreichbar: {t}"),
+        ureq::Error::Transport(t) => crate::tr!("GDTF Share nicht erreichbar: {t}", "GDTF Share not reachable: {t}"),
     }
 }
 
@@ -178,12 +178,12 @@ impl ShareClient {
             .map(|c| c.trim().to_string())
             .filter(|c| !c.is_empty())
             .collect();
-        let v: Value = resp.into_json().map_err(|e| format!("Unerwartete Antwort beim Login: {e}"))?;
+        let v: Value = resp.into_json().map_err(|e| crate::tr!("Unerwartete Antwort beim Login: {e}", "Unexpected response on login: {e}"))?;
         if v.get("result").and_then(|r| r.as_bool()) != Some(true) {
-            return Err(v.get("error").map(text).unwrap_or_else(|| "Login fehlgeschlagen".into()));
+            return Err(v.get("error").map(text).unwrap_or_else(|| crate::tr!("Login fehlgeschlagen", "Login failed")));
         }
         if cookies.is_empty() {
-            return Err("Login ohne Session-Cookie – API hat sich evtl. geändert".into());
+            return Err(crate::tr!("Login ohne Session-Cookie – API hat sich evtl. geändert", "Login without session cookie – the API may have changed"));
         }
         self.user = Some(user.to_string());
         self.password = Some(password.to_string());
@@ -202,14 +202,14 @@ impl ShareClient {
 
     fn relogin(&mut self) -> Result<(), String> {
         let (Some(u), Some(p)) = (self.user.clone(), self.password.clone()) else {
-            return Err("Nicht bei GDTF Share angemeldet".into());
+            return Err(crate::tr!("Nicht bei GDTF Share angemeldet", "Not logged in to GDTF Share"));
         };
         self.login(&u, &p).map(|_| ())
     }
 
     fn get(&mut self, path: &str) -> Result<ureq::Response, String> {
         if self.cookie.is_none() {
-            return Err("Nicht bei GDTF Share angemeldet".into());
+            return Err(crate::tr!("Nicht bei GDTF Share angemeldet", "Not logged in to GDTF Share"));
         }
         let url = format!("{}/{path}", base());
         let send = |cookie: &str| agent().get(&url).set("Cookie", cookie).call();
@@ -228,7 +228,7 @@ impl ShareClient {
     pub fn list(&mut self, force: bool) -> Result<&[ShareEntry], String> {
         let fresh = self.list_time.map(|t| t.elapsed() < LIST_MAX_AGE).unwrap_or(false);
         if force || !fresh {
-            let v: Value = self.get("getList.php")?.into_json().map_err(|e| format!("Unerwartete Antwort von getList: {e}"))?;
+            let v: Value = self.get("getList.php")?.into_json().map_err(|e| crate::tr!("Unerwartete Antwort von getList: {e}", "Unexpected response from getList: {e}"))?;
             self.list = parse_list(&v)?;
             self.list_time = Some(Instant::now());
         }
@@ -248,10 +248,10 @@ impl ShareClient {
         let resp = self.get(&format!("downloadFile.php?rid={rid}"))?;
         let mut buf = Vec::new();
         use std::io::Read;
-        resp.into_reader().take(200 * 1024 * 1024).read_to_end(&mut buf).map_err(|e| format!("Download abgebrochen: {e}"))?;
+        resp.into_reader().take(200 * 1024 * 1024).read_to_end(&mut buf).map_err(|e| crate::tr!("Download abgebrochen: {e}", "Download aborted: {e}"))?;
         if buf.starts_with(b"{") {
             let v: Value = serde_json::from_slice(&buf).unwrap_or(Value::Null);
-            return Err(v.get("error").map(text).unwrap_or_else(|| "Download fehlgeschlagen".into()));
+            return Err(v.get("error").map(text).unwrap_or_else(|| crate::tr!("Download fehlgeschlagen", "Download failed")));
         }
         self.files.insert(rid, (Instant::now(), buf.clone()));
         Ok(buf)

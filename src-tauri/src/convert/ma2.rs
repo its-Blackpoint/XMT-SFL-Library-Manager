@@ -98,9 +98,9 @@ pub fn import_xml(xml: &str) -> Result<Converted, String> {
     let ft = doc
         .descendants()
         .find(|n| n.has_tag_name("FixtureType"))
-        .ok_or("Kein grandMA2-FixtureType gefunden (Element FixtureType fehlt)")?;
+        .ok_or_else(|| crate::tr!("Kein grandMA2-FixtureType gefunden (Element FixtureType fehlt)", "No grandMA2 fixture type found (element FixtureType missing)"))?;
     let child_text = |tag: &str| ft.children().find(|n| n.has_tag_name(tag)).and_then(|n| n.text()).map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
-    let name = ft.attribute("name").map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).or_else(|| child_text("short_name")).ok_or("Fixture-Name fehlt")?;
+    let name = ft.attribute("name").map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).or_else(|| child_text("short_name")).ok_or_else(|| crate::tr!("Fixture-Name fehlt", "Fixture name missing"))?;
     let manufacturer = child_text("manufacturer").or_else(|| child_text("short_manufacturer")).unwrap_or_else(|| "Unknown".into());
     let mode_name = ft.attribute("mode").map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).unwrap_or_else(|| "Mode 1".into());
     let mix = Mix::Subtractive;
@@ -111,7 +111,7 @@ pub fn import_xml(xml: &str) -> Result<Converted, String> {
         modules.insert(m.attribute("index").unwrap_or("0").to_string(), m);
     }
     if modules.is_empty() {
-        return Err("Keine Module/Kanäle im Fixture-Type".into());
+        return Err(crate::tr!("Keine Module/Kanäle im Fixture-Type", "No modules/channels in fixture type"));
     }
     // Instanzen (Multi-Instance-Fixtures): Modul + DMX-Offset
     let mut instances: Vec<(String, u64)> = ft
@@ -134,7 +134,7 @@ pub fn import_xml(xml: &str) -> Result<Converted, String> {
     let mut numberer = Numberer::new();
     for (module, offset) in instances {
         let Some(m) = modules.get(&module) else {
-            warnings.push(format!("Instanz verweist auf unbekanntes Modul {module}"));
+            warnings.push(crate::tr!("Instanz verweist auf unbekanntes Modul {module}", "Instance refers to unknown module {module}"));
             continue;
         };
         for ct in m.children().filter(|n| n.has_tag_name("ChannelType")) {
@@ -187,12 +187,12 @@ pub fn import_xml(xml: &str) -> Result<Converted, String> {
                 let addr = (offset + a) as usize;
                 let ch = Channel { attr: attr.clone(), byte: i as u16, ranges: if i == 0 { ranges.clone() } else { None } };
                 if slots.insert(addr, ch).is_some() {
-                    warnings.push(format!("Adresse {addr} doppelt belegt"));
+                    warnings.push(crate::tr!("Adresse {addr} doppelt belegt", "Address {addr} used twice"));
                 }
             }
         }
     }
-    let mode = build_mode(mode_name.clone(), slots).ok_or("Keine DMX-Kanäle gefunden oder mehr als 512 Kanäle")?;
+    let mode = build_mode(mode_name.clone(), slots).ok_or_else(|| crate::tr!("Keine DMX-Kanäle gefunden oder mehr als 512 Kanäle", "No DMX channels found or more than 512 channels"))?;
     Ok(Converted {
         manufacturer,
         fixture: Fixture { name, rdm_manufacturer: 0, rdm_model: 0, modes: vec![mode], origin: Origin::Ma2 },

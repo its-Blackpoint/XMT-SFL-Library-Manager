@@ -226,3 +226,6 @@ label.check { flex-direction: row; align-items: center; gap: 8px; color: var(--t
 .patch-msgs .err { color: #ff6b6e; }
 .patch-msgs .warnline { color: #ffb4a8; }
 .patch-msgs .okline { color: #7fd6a4; }
+.statusbar { align-items: center; }
+.statusbar .lang { display: flex; flex-direction: row; align-items: center; gap: 4px; margin: 0; }
+.statusbar .lang select { background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; font-size: 12px; padding: 1px 4px; }

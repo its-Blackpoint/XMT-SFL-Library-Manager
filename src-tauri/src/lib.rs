@@ -4,6 +4,7 @@ pub mod convert;
 pub mod finder;
 pub mod gdtf;
 pub mod gdtfshare;
+pub mod i18n;
 pub mod model;
 pub mod patch;
 pub mod sfl;
@@ -227,6 +228,11 @@ async fn finder_import(keys: Vec<String>, app: tauri::AppHandle) -> Result<Vec<I
 // ---------- Patch ----------
 
 #[tauri::command]
+fn set_language(lang: String) {
+    i18n::set(&lang);
+}
+
+#[tauri::command]
 fn patch_set(entries: Vec<patch::PatchEntry>, state: State<AppState>) {
     state.lock().unwrap().patch = entries;
 }
@@ -284,6 +290,7 @@ pub fn run() {
             finder_search,
             finder_preview,
             finder_import,
+            set_language,
             patch_set,
             patch_check,
             patch_import,
