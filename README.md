@@ -12,6 +12,7 @@ Runs on **macOS, Windows and Linux**. The interface is available in **English an
 > Swisson. Always keep a copy of the original Swisson `LIBRARY.SFL`.
 
 ## Contents
+- [What's new](CHANGELOG.md)
 - [Features](#features)
 - [Download and installation](#download-and-installation)
   - [macOS](#macos)
@@ -29,7 +30,8 @@ Runs on **macOS, Windows and Linux**. The interface is available in **English an
 - **Detail view** of every mode: DMX channels, attributes, coarse/fine bytes, value ranges, RDM IDs and
   personality.
 - **Fixture Finder:** search about 2,400 built-in fixtures (QLC+ and Open Fixture Library), GDTF Share
-  (with your free account) and your local Avolites Titan library – with a full preview before importing.
+  (with your free account) and the Avolites Titan library – just pick the official Titan installer (`.exe`),
+  the app extracts the personalities itself. Every match has a full preview before importing.
 - **File import** (or drag and drop): GDTF (`.gdtf`), grandMA2 XML (beta), QLC+ (`.qxf`),
   Open Fixture Library (`.json`) and Avolites personalities (`.d4`).
 - **Fixture builder** for your own fixtures, or copy an existing fixture as a template.
@@ -122,7 +124,7 @@ If the AppImage does not start on Ubuntu, install the FUSE 2 library: `sudo apt 
 8. **Transfer:** connect the XMT via USB, enable mass storage mode on the XMT and click
    **Transfer to XMT**. When it's done, eject the drive safely before unplugging the XMT.
 
-The language can be switched at the bottom right (🌐 English / Deutsch).
+The language can be switched at the bottom right (🌐 English / Deutsch) – [German screenshot](docs/screenshots/main_de.png).
 
 ## Fixture sources
 | Source | How |
